@@ -206,6 +206,9 @@ export interface FootingDirectionCheckResult {
 }
 
 export interface FootingPunchingCheckResult {
+  columnId?: string;
+  columnX?: number;
+  columnY?: number;
   criticalPerimeter: number; // m
   effectiveDepth: number; // mm
   designShear: number; // kN
@@ -214,10 +217,29 @@ export interface FootingPunchingCheckResult {
   isPass: boolean;
 }
 
+export interface FootingInterColumnCheckResult {
+  direction: 'X' | 'Y';
+  pairLabel: string;
+  clearSpan: number; // m
+  effectiveDepth: number; // mm
+  positiveMoment: number; // kN·m/m
+  negativeMoment: number; // kN·m/m
+  positiveMomentCapacity: number; // kN·m/m
+  negativeMomentCapacity: number; // kN·m/m
+  flexureUtilization: number;
+  designShear: number; // kN/m
+  shearCapacity: number; // kN/m
+  shearUtilization: number;
+  isFlexurePass: boolean;
+  isShearPass: boolean;
+}
+
 export interface FootingCheckResult {
   loadCaseId: string;
   directions: FootingDirectionCheckResult[];
   punching: FootingPunchingCheckResult;
+  punchingChecks: FootingPunchingCheckResult[];
+  interColumnChecks: FootingInterColumnCheckResult[];
   isPass: boolean;
   notes: string[];
 }

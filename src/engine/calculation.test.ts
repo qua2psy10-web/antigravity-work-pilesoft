@@ -5,7 +5,8 @@ import { checkPileHeadJoint } from './pileHeadCheck';
 import { checkPileSectionStress } from './sectionCheck';
 import { buildMomentCurvatureEnvelope } from './momentCurvature';
 import { calculatePileMaterialVolume, calculateScPileWeight } from './pileSection';
-import { defaultProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject } from '../samples/defaultProjects';
+import { footingThicknessAt } from './footingCheck';
+import { defaultProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, twoColumnFootingSampleProject } from '../samples/defaultProjects';
 
 describe('杭基礎計算の安全側ガード', () => {
   it('摩擦杭は先端支持力を押込み抵抗に算入しない', () => {
@@ -454,6 +455,36 @@ describe('杭基礎計算の安全側ガード', () => {
 
     expect(results.every((result) => result.footingCheck.directions.length === 2)).toBe(true);
     expect(results.every((result) => result.footingCheck.punching.capacity > 0)).toBe(true);
+  });
+
+  it('kiso-Kui_1形状のテーパー底版は端部から柱前面まで局部厚が線形に増加する', () => {
+    // 底版長8.4m、柱前面±1.1m、端部2.0m、柱部2.5m
+    expect(footingThicknessAt(-4.2, 8.4, 2.5, 2.0, -1.1, 1.1)).toBeCloseTo(2.0, 6);
+    expect(footingThicknessAt(-2.65, 8.4, 2.5, 2.0, -1.1, 1.1)).toBeCloseTo(2.25, 6);
+    expect(footingThicknessAt(0, 8.4, 2.5, 2.0, -1.1, 1.1)).toBeCloseTo(2.5, 6);
+  });
+
+  it('2柱テーパー底版は柱間断面と柱別押抜きを照査する', () => {
+    const project = structuredClone(twoColumnFootingSampleProject);
+    project.loadCases = [project.loadCases[0]];
+    const [result] = runFullDesignCalculation(project.ground, project.pileSpecs, project.pileNodes, project.footing, project.loadCases);
+    expect(result.footingCheck.interColumnChecks).toHaveLength(1);
+    expect(result.footingCheck.interColumnChecks[0].pairLabel).toBe('X1-2');
+    expect(result.footingCheck.interColumnChecks[0].clearSpan).toBeCloseTo(3.5, 3);
+    expect(result.footingCheck.punchingChecks).toHaveLength(2);
+    expect(result.footingCheck.notes.join(' ')).toContain('テーパー');
+  });
+
+  it('柱間配筋が不足すると底版総合判定をNGにする', () => {
+    const project = structuredClone(twoColumnFootingSampleProject);
+    project.footing.topRebarDiameterX = 10;
+    project.footing.topRebarSpacingX = 1000;
+    project.footing.bottomRebarDiameterX = 10;
+    project.footing.bottomRebarSpacingX = 1000;
+    project.loadCases = [project.loadCases[3]];
+    const [result] = runFullDesignCalculation(project.ground, project.pileSpecs, project.pileNodes, project.footing, project.loadCases);
+    expect(result.footingCheck.interColumnChecks.some((check) => !check.isFlexurePass)).toBe(true);
+    expect(result.footingCheck.isPass).toBe(false);
   });
 
   it('薄い底版・疎な配筋は底版照査をNGにする', () => {

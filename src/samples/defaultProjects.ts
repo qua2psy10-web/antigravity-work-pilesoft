@@ -386,3 +386,46 @@ export const scPhcSampleProject: ProjectData = {
     { ...defaultProject.loadCases[3], id: 'mix-l2', verticalForceV: 2673.6, horizontalForceH: 900, momentM: 1800 },
   ],
 };
+
+/** kiso-Kui_1の2柱・テーパー底版形状を参考にした底版詳細照査サンプル。 */
+export const twoColumnFootingSampleProject: ProjectData = {
+  ...defaultProject,
+  project: {
+    ...defaultProject.project,
+    id: 'sample_two_column_footing_06',
+    title: '2柱テーパー底版・柱間断面照査例',
+    bridgeName: '2柱式橋脚 杭基礎底版計算例',
+  },
+  footing: {
+    ...defaultProject.footing,
+    lengthX: 11.4,
+    lengthY: 8.4,
+    thickness: 2.5,
+    edgeThicknessX: 2.5,
+    edgeThicknessY: 2.0,
+    columnLengthX: 2.5,
+    columnLengthY: 2.0,
+    columnCountX: 2,
+    columnCountY: 1,
+    columnSpacingX: 6.0,
+    columnSpacingY: 4.0,
+  },
+  pileNodes: [-4.5, -1.5, 1.5, 4.5].flatMap((x, colIndex) =>
+    [-2, 0, 2].map((y, rowIndex) => ({
+      id: `tf${colIndex * 3 + rowIndex + 1}`,
+      rowIndex,
+      colIndex,
+      x,
+      y,
+      inclinationAngle: 0,
+      pileSpecId: 'spec-rc-1200',
+    })),
+  ),
+  loadCases: defaultProject.loadCases.map((loadCase) => ({
+    ...loadCase,
+    id: `tf-${loadCase.id}`,
+    verticalForceV: loadCase.verticalForceV * 2,
+    horizontalForceH: loadCase.horizontalForceH * 1.5,
+    momentM: loadCase.momentM * 1.5,
+  })),
+};
