@@ -244,20 +244,43 @@ export interface FootingCheckResult {
   notes: string[];
 }
 
+export interface ConstructionRoleSummary {
+  role: 'existing' | 'added';
+  pileCount: number;
+  totalAxialForce: number;
+  totalHorizontalForce: number;
+  maxCompression: number;
+  maxTension: number;
+}
+
+export interface ConstructionStageResult {
+  mode: 'existing_only' | 'post_retrofit';
+  baselineLoadCaseId?: string;
+  baselineLoadCaseName?: string;
+  incrementalVerticalForce: number;
+  incrementalHorizontalForce: number;
+  incrementalMoment: number;
+  roleSummaries: ConstructionRoleSummary[];
+  notes: string[];
+}
+
 export interface CalculationResult {
   loadCaseId: string;
   loadCaseName: string;
   loadCaseType: LoadCaseType;
   springMatrix: PileHeadSpringMatrix;
+  springMatricesBySpec: { [pileSpecId: string]: PileHeadSpringMatrix };
   footingDisplacement: FootingDisplacement;
   pileReactions: PileHeadReaction[];
   pileDepthProfiles: { [pileNodeId: string]: PileDepthStressPoint[] };
   bearingCapacity: BearingCapacityResult;
+  bearingCapacitiesBySpec: { [pileSpecId: string]: BearingCapacityResult };
   sectionChecks: SectionStressCheckResult[];
   jointChecks: PileHeadJointCheckResult[];
   momentCurvatureChecks: MomentCurvatureCheckResult[];
   loadDisplacementCurve?: LoadDisplacementCurveResult;
   footingCheck: FootingCheckResult;
+  constructionStage?: ConstructionStageResult;
   pileCapacityChecks: PileCapacityCheckResult[];
   allowableBearingKn: number;
   allowablePulloutKn: number;

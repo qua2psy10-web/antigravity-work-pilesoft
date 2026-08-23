@@ -6,7 +6,7 @@ import { checkPileSectionStress } from './sectionCheck';
 import { buildMomentCurvatureEnvelope } from './momentCurvature';
 import { calculatePileMaterialVolume, calculateScPileWeight } from './pileSection';
 import { footingThicknessAt } from './footingCheck';
-import { defaultProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, twoColumnFootingSampleProject } from '../samples/defaultProjects';
+import { defaultProject, mixedPileRetrofitSampleProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, twoColumnFootingSampleProject } from '../samples/defaultProjects';
 
 describe('杭基礎計算の安全側ガード', () => {
   it('摩擦杭は先端支持力を押込み抵抗に算入しない', () => {
@@ -485,6 +485,72 @@ describe('杭基礎計算の安全側ガード', () => {
     const [result] = runFullDesignCalculation(project.ground, project.pileSpecs, project.pileNodes, project.footing, project.loadCases);
     expect(result.footingCheck.interColumnChecks.some((check) => !check.isFlexurePass)).toBe(true);
     expect(result.footingCheck.isPass).toBe(false);
+  });
+
+  it('既設死荷重は既設杭9本だけで負担する', () => {
+    const project = structuredClone(mixedPileRetrofitSampleProject);
+    project.loadCases = [project.loadCases[0]];
+    const [result] = runFullDesignCalculation(
+      project.ground,
+      project.pileSpecs,
+      project.pileNodes,
+      project.footing,
+      project.loadCases,
+    );
+
+    expect(result.constructionStage?.mode).toBe('existing_only');
+    expect(result.pileReactions).toHaveLength(9);
+    expect(result.pileReactions.every((reaction) => reaction.pileNodeId.startsWith('ex'))).toBe(true);
+    expect(result.pileReactions.reduce((sum, reaction) => sum + reaction.axialForceP, 0)).toBeCloseTo(5553, 0);
+    expect(result.constructionStage?.roleSummaries).toEqual([
+      expect.objectContaining({ role: 'existing', pileCount: 9, totalAxialForce: 5553 }),
+    ]);
+  });
+
+  it('補強後は既設死荷重を保持しながら差分荷重を全17本へ配分する', () => {
+    const project = structuredClone(mixedPileRetrofitSampleProject);
+    project.loadCases = project.loadCases.slice(0, 2);
+    const [baseline, normal] = runFullDesignCalculation(
+      project.ground,
+      project.pileSpecs,
+      project.pileNodes,
+      project.footing,
+      project.loadCases,
+    );
+    const existing = normal.pileReactions.filter((reaction) => reaction.pileNodeId.startsWith('ex'));
+    const added = normal.pileReactions.filter((reaction) => reaction.pileNodeId.startsWith('add'));
+    const totalAxial = normal.pileReactions.reduce((sum, reaction) => sum + reaction.axialForceP, 0);
+    const baselineAxial = baseline.pileReactions.reduce((sum, reaction) => sum + reaction.axialForceP, 0);
+    const addedIncrement = added.reduce((sum, reaction) => sum + reaction.axialForceP, 0);
+    const existingIncrement = existing.reduce((sum, reaction) => sum + reaction.axialForceP, 0) - baselineAxial;
+
+    expect(normal.constructionStage?.mode).toBe('post_retrofit');
+    expect(normal.constructionStage?.baselineLoadCaseId).toBe('retrofit-existing-dead');
+    expect(normal.constructionStage?.incrementalVerticalForce).toBe(4606);
+    expect(normal.pileReactions).toHaveLength(17);
+    expect(existing).toHaveLength(9);
+    expect(added).toHaveLength(8);
+    expect(totalAxial).toBeCloseTo(10159, 0);
+    expect(existingIncrement + addedIncrement).toBeCloseTo(4606, 0);
+    expect(existing.every((reaction) => reaction.axialForceP > baseline.pileReactions[0].axialForceP)).toBe(true);
+    expect(added.every((reaction) => reaction.axialForceP > 0)).toBe(true);
+    expect(existing[0].axialForceP).toBeCloseTo(853.2, 1);
+    expect(added[0].axialForceP).toBeCloseTo(310.0, 1);
+    expect(normal.springMatricesBySpec['spec-existing-steel-600'].kv).toBe(314099);
+    expect(normal.springMatricesBySpec['spec-added-rc-1000'].kv).toBe(412334);
+  });
+
+  it('補強後ケースより前に既設死荷重ケースがなければ入力エラーにする', () => {
+    const project = structuredClone(mixedPileRetrofitSampleProject);
+    project.loadCases = [project.loadCases[1], project.loadCases[0]];
+
+    expect(() => runFullDesignCalculation(
+      project.ground,
+      project.pileSpecs,
+      project.pileNodes,
+      project.footing,
+      project.loadCases,
+    )).toThrow('既設死荷重ケースを先に配置してください');
   });
 
   it('薄い底版・疎な配筋は底版照査をNGにする', () => {

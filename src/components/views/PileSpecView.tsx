@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { PileSpecification, PileType, PileMethod, PileBearingType, FootingDimension, PileSectionSegment } from '../../types/pile';
 import { GroundCondition } from '../../types/soil';
 import { calculateBearingCapacity } from '../../engine/bearingCapacity';
@@ -50,7 +50,9 @@ export const PileSpecView: React.FC<PileSpecViewProps> = ({
   ground,
   footing,
 }) => {
-  const activeSpecId = Object.keys(pileSpecs)[0];
+  const specIds = Object.keys(pileSpecs);
+  const [selectedSpecId, setSelectedSpecId] = useState(specIds[0] ?? '');
+  const activeSpecId = pileSpecs[selectedSpecId] ? selectedSpecId : specIds[0];
   const spec = pileSpecs[activeSpecId];
 
   if (!spec) return null;
@@ -133,6 +135,19 @@ export const PileSpecView: React.FC<PileSpecViewProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 p-4">
       {/* 左側：杭基本諸元入力 (7 cols) */}
       <div className="lg:col-span-7 space-y-6">
+        {specIds.length > 1 ? (
+          <div className="rounded-lg border border-violet-200 bg-violet-50 p-4 shadow-sm">
+            <label className="block text-xs font-bold text-violet-900 mb-1">編集する杭仕様</label>
+            <select
+              aria-label="編集する杭仕様"
+              value={activeSpecId}
+              onChange={(event) => setSelectedSpecId(event.target.value)}
+              className="w-full rounded border border-violet-300 bg-white px-3 py-2 font-mono text-sm font-bold text-violet-950"
+            >
+              {specIds.map((id) => <option key={id} value={id}>{id}</option>)}
+            </select>
+          </div>
+        ) : null}
         {/* 杭基本仕様カード */}
         <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm">
           <h3 className="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
@@ -237,6 +252,20 @@ export const PileSpecView: React.FC<PileSpecViewProps> = ({
                 step="0.001"
                 value={parseFloat(spec.momentOfInertiaI.toFixed(4))}
                 onChange={(e) => handleUpdate({ momentOfInertiaI: parseFloat(e.target.value) || 0.01 })}
+                className="w-full bg-slate-50 border border-slate-300 rounded px-3 py-1.5 text-slate-900 font-mono text-xs focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Kv 指定値 (kN/m)</label>
+              <input
+                type="number"
+                step="1"
+                value={spec.axialSpringKvOverride ?? ''}
+                placeholder="自動算定"
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  handleUpdate({ axialSpringKvOverride: event.target.value !== '' && value > 0 ? value : undefined });
+                }}
                 className="w-full bg-slate-50 border border-slate-300 rounded px-3 py-1.5 text-slate-900 font-mono text-xs focus:outline-none focus:border-blue-500"
               />
             </div>
@@ -485,7 +514,7 @@ export const PileSpecView: React.FC<PileSpecViewProps> = ({
               単杭支持力 & バネ定数 (道示IV)
             </h3>
             <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold">
-              自動算定
+              {spec.axialSpringKvOverride ? '指定Kvを使用' : '自動算定'}
             </span>
           </div>
 
@@ -534,7 +563,7 @@ export const PileSpecView: React.FC<PileSpecViewProps> = ({
             <div className="bg-blue-50/60 p-3.5 rounded-lg border border-blue-200 flex items-center justify-between">
               <div>
                 <div className="font-bold text-blue-950 text-xs">軸方向地盤反力係数 Kv</div>
-                <div className="text-[10px] text-blue-700">Kv = a · (Ap · Ep / L)</div>
+                <div className="text-[10px] text-blue-700">{spec.axialSpringKvOverride ? '入力指定値を使用' : 'Kv = a · (Ap · Ep / L)'}</div>
               </div>
               <div className="text-base font-bold font-mono text-blue-700">
                 {bearingNormal.kv.toLocaleString()} <span className="text-xs font-normal text-slate-600">kN/m</span>

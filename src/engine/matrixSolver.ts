@@ -69,7 +69,7 @@ export function solvePileGroupDisplacement(
   // 外力ベクトル B = [H0, V0, M0] (フーチング底面中心回り)
   // 水平力 H0, 鉛直力 V0 (自重含む), モーメント M0
   const footingVolume = footing.lengthX * footing.lengthY * footing.thickness;
-  const footingWeight = footingVolume * footing.unitWeightConcrete;
+  const footingWeight = loadCase.includeFootingWeight === false ? 0 : footingVolume * footing.unitWeightConcrete;
   
   const V0 = loadCase.verticalForceV + footingWeight;
   const H0 = loadCase.horizontalForceH;

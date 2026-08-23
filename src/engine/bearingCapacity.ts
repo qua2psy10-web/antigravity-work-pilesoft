@@ -192,7 +192,11 @@ export function calculateBearingCapacity(
   a_coeff = Math.max(0.5, Math.min(2.0, a_coeff));
 
   const Ep = spec.modulusE; // kN/m²
-  const kv = a_coeff * ((Ap * Ep) / L);
+  const calculatedKv = a_coeff * ((Ap * Ep) / L);
+  const kv = spec.axialSpringKvOverride !== undefined &&
+    Number.isFinite(spec.axialSpringKvOverride) && spec.axialSpringKvOverride > 0
+    ? spec.axialSpringKvOverride
+    : calculatedKv;
 
   return {
     pileSpecId: spec.id,
