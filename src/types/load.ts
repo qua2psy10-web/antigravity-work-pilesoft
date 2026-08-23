@@ -24,6 +24,8 @@ export interface LoadCase {
   constructionStage?: 'existing_only' | 'post_retrofit'; // 既設死荷重時／増し杭補強後
   baselineLoadCaseId?: string; // 補強後ケースが重ね合わせる既設死荷重ケースID
   includeFootingWeight?: boolean; // falseの場合、入力Vを底版自重込みの作用力として扱う
+  buoyancyMode?: 'ignore' | 'consider'; // 浮力を無視／考慮
+  waterLevelGL?: number; // ケース別水位 GL-m。未指定時は地盤条件の地下水位
 }
 
 export interface DesignProject {

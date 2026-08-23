@@ -93,7 +93,7 @@ export const ArrangementView: React.FC<ArrangementViewProps> = ({
             <Sliders className="w-4 h-4 text-blue-600" />
             フーチング（底版）寸法・諸元
           </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+          <div className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-6">
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">底版幅 Lx (m)</label>
               <input
@@ -125,7 +125,7 @@ export const ArrangementView: React.FC<ArrangementViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">底版天端 GL-m</label>
+              <label className="block text-xs font-bold text-slate-600 mb-1">底版下面 GL-m</label>
               <input
                 type="number"
                 step="0.1"
@@ -134,6 +134,8 @@ export const ArrangementView: React.FC<ArrangementViewProps> = ({
                 className="w-full bg-slate-50 border border-slate-300 rounded px-3 py-1.5 text-slate-900 font-mono focus:outline-none focus:border-blue-500"
               />
             </div>
+            <FootingNumberField label="コンクリート γc" value={footing.unitWeightConcrete} step={0.1} onChange={(value) => onChangeFooting({ ...footing, unitWeightConcrete: value })} />
+            <FootingNumberField label="水 γw" value={footing.unitWeightWater ?? 9.8} step={0.1} onChange={(value) => onChangeFooting({ ...footing, unitWeightWater: value })} />
           </div>
 
           <div className="mt-5 border-t border-slate-200 pt-4">

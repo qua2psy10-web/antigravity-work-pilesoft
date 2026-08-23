@@ -109,6 +109,7 @@ export interface FootingDimension {
   embedmentDepth: number; // 根入れ深さ (m)
   concreteStrengthFck: number; // フーチングコンクリート強度 (N/mm²)
   unitWeightConcrete: number; // 単位体積重量 (kN/m³, 通常 24.5)
+  unitWeightWater?: number; // 水の単位体積重量 (kN/m³, 通常 9.8)
   columnLengthX?: number; // 橋脚柱・躯体幅 X方向 (m)
   columnLengthY?: number; // 橋脚柱・躯体幅 Y方向 (m)
   edgeThickness?: number; // テーパー底版の端部厚 (m)。未指定時は等厚

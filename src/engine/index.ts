@@ -28,6 +28,7 @@ import {
   canRunPileGroupIncrementalAnalysis,
   runPileGroupIncrementalAnalysis,
 } from './incrementalNonlinear';
+import { calculateBuoyancy } from './buoyancy';
 
 function combineConstructionStageResults(
   baseline: MatrixSolveResult,
@@ -124,9 +125,18 @@ export function runFullDesignCalculation(
   const results: CalculationResult[] = [];
   const effectiveLayersByLoadCase: Record<string, typeof ground.layers> = {};
   const springsByLoadCase: Record<string, Record<string, ReturnType<typeof calculateSubgradeReactionAndSprings>>> = {};
-  const constructionBaselineById = new Map<string, { loadCase: LoadCase; solve: MatrixSolveResult }>();
+  const constructionBaselineById = new Map<string, { loadCase: LoadCase; analysisLoadCase: LoadCase; solve: MatrixSolveResult }>();
+  const analysisLoadCaseById = new Map<string, LoadCase>();
 
   for (const loadCase of loadCases) {
+    const buoyancy = calculateBuoyancy(footing, loadCase, ground.groundWaterLevel);
+    const analysisLoadCase: LoadCase = {
+      ...loadCase,
+      verticalForceV: buoyancy.designVerticalForce,
+      includeFootingWeight: false,
+      buoyancyMode: 'ignore',
+    };
+    analysisLoadCaseById.set(loadCase.id, analysisLoadCase);
     const seismicReduction: SeismicReductionLevel = loadCase.type === 'seismic_l1'
       ? 'l1'
       : loadCase.type === 'seismic_l2_t1' || loadCase.type === 'seismic_l2_t2'
@@ -187,8 +197,8 @@ export function runFullDesignCalculation(
         !node.isOmitted && (node.constructionRole ?? 'existing') === 'existing',
       );
       if (existingPiles.length === 0) throw new Error('既設死荷重を負担する既設杭がありません');
-      solveRes = solvePileGroupDisplacement(existingPiles, pileSpecs, springsMap, footing, loadCase);
-      constructionBaselineById.set(loadCase.id, { loadCase, solve: solveRes });
+      solveRes = solvePileGroupDisplacement(existingPiles, pileSpecs, springsMap, footing, analysisLoadCase);
+      constructionBaselineById.set(loadCase.id, { loadCase, analysisLoadCase, solve: solveRes });
     } else if (loadCase.constructionStage === 'post_retrofit') {
       const baseline = loadCase.baselineLoadCaseId
         ? constructionBaselineById.get(loadCase.baselineLoadCaseId)
@@ -199,7 +209,7 @@ export function runFullDesignCalculation(
         ...loadCase,
         id: `${loadCase.id}-increment`,
         name: `${loadCase.name} 増分`,
-        verticalForceV: loadCase.verticalForceV - baseline.loadCase.verticalForceV,
+        verticalForceV: analysisLoadCase.verticalForceV - baseline.analysisLoadCase.verticalForceV,
         horizontalForceH: loadCase.horizontalForceH - baseline.loadCase.horizontalForceH,
         momentM: loadCase.momentM - baseline.loadCase.momentM,
         includeFootingWeight: false,
@@ -215,7 +225,7 @@ export function runFullDesignCalculation(
       );
       solveRes = combineConstructionStageResults(baseline.solve, incremental, pileNodes);
     } else {
-      solveRes = solvePileGroupDisplacement(pileNodes, pileSpecs, springsMap, footing, loadCase);
+      solveRes = solvePileGroupDisplacement(pileNodes, pileSpecs, springsMap, footing, analysisLoadCase);
     }
     const constructionStage = summarizeConstructionStage(
       loadCase,
@@ -344,6 +354,7 @@ export function runFullDesignCalculation(
       jointChecks,
       momentCurvatureChecks: [],
       footingCheck,
+      buoyancy,
       constructionStage,
       pileCapacityChecks,
       allowableBearingKn: governingCapacityCheck.allowableBearing,
@@ -365,7 +376,7 @@ export function runFullDesignCalculation(
 
   for (const result of results) {
     if (result.loadCaseType !== 'seismic_l2_t1' && result.loadCaseType !== 'seismic_l2_t2') continue;
-    const loadCase = loadCaseById.get(result.loadCaseId);
+    const loadCase = analysisLoadCaseById.get(result.loadCaseId) ?? loadCaseById.get(result.loadCaseId);
     if (!loadCase) continue;
     const springsMap = springsByLoadCase[result.loadCaseId];
     const effectiveLayers = effectiveLayersByLoadCase[result.loadCaseId];

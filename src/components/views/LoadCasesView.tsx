@@ -50,6 +50,7 @@ export const LoadCasesView: React.FC<LoadCasesViewProps> = ({
             <p className="text-xs text-slate-500 mt-1">
               フーチング上面・底面に作用する鉛直力 V、水平力 H、回転モーメント M を設定します。
             </p>
+            <p className="mt-1 text-[11px] text-cyan-700">浮力考慮時はケース別水位を優先し、未入力なら地盤条件の地下水位を使用します。</p>
             <p className="mt-1 text-[11px] text-violet-700">補強基礎では「既設杭のみ」を先に置き、補強後ケースでその基準ケースとの差分を全杭へ分配します。</p>
           </div>
           <button
@@ -69,6 +70,8 @@ export const LoadCasesView: React.FC<LoadCasesViewProps> = ({
                 <th className="py-3 px-3">施工段階</th>
                 <th className="py-3 px-3">既設死荷重基準</th>
                 <th className="py-3 px-3">区分</th>
+                <th className="py-3 px-3">浮力</th>
+                <th className="py-3 px-3">ケース水位 GL-m</th>
                 <th className="py-3 px-3 flex items-center gap-1">
                   <ArrowDownCircle className="w-3.5 h-3.5 text-blue-600" />
                   鉛直力 V (kN)
@@ -146,6 +149,28 @@ export const LoadCasesView: React.FC<LoadCasesViewProps> = ({
                       <option value="seismic_l2_t2">地震時 L2 TypeII</option>
                       <option value="custom">任意ケース</option>
                     </select>
+                  </td>
+                  <td className="py-3 px-3">
+                    <select
+                      aria-label={`${lc.name} 浮力`}
+                      value={lc.buoyancyMode ?? 'ignore'}
+                      onChange={(event) => handleUpdate(index, { buoyancyMode: event.target.value as LoadCase['buoyancyMode'] })}
+                      className="w-24 rounded border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs"
+                    >
+                      <option value="ignore">無視</option>
+                      <option value="consider">考慮</option>
+                    </select>
+                  </td>
+                  <td className="py-3 px-3">
+                    <input
+                      aria-label={`${lc.name} ケース水位 GL-m`}
+                      type="number"
+                      step="0.1"
+                      value={lc.waterLevelGL ?? ''}
+                      placeholder="地盤水位"
+                      onChange={(event) => handleUpdate(index, { waterLevelGL: event.target.value === '' ? undefined : Number(event.target.value) })}
+                      className="w-24 rounded border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono text-xs"
+                    />
                   </td>
                   <td className="py-3 px-3">
                     <input

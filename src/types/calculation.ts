@@ -264,6 +264,23 @@ export interface ConstructionStageResult {
   notes: string[];
 }
 
+export interface BuoyancyResult {
+  mode: 'ignore' | 'consider';
+  waterLevelGL: number; // GL-m
+  waterHeightAboveFootingBottom: number; // m
+  footingSubmergedHeight: number; // m
+  columnSubmergedHeight: number; // m
+  footingGrossWeight: number; // kN
+  includedFootingWeight: number; // kN
+  footingBuoyantForce: number; // kN（潜在値）
+  columnBuoyantForce: number; // kN（潜在値）
+  totalPotentialBuoyantForce: number; // kN
+  appliedBuoyantForce: number; // kN
+  inputVerticalForce: number; // kN
+  designVerticalForce: number; // kN
+  notes: string[];
+}
+
 export interface CalculationResult {
   loadCaseId: string;
   loadCaseName: string;
@@ -280,6 +297,7 @@ export interface CalculationResult {
   momentCurvatureChecks: MomentCurvatureCheckResult[];
   loadDisplacementCurve?: LoadDisplacementCurveResult;
   footingCheck: FootingCheckResult;
+  buoyancy: BuoyancyResult;
   constructionStage?: ConstructionStageResult;
   pileCapacityChecks: PileCapacityCheckResult[];
   allowableBearingKn: number;

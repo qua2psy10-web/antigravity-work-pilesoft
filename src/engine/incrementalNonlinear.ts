@@ -464,7 +464,9 @@ export function runPileGroupIncrementalAnalysis(
     throw new Error('増分Winkler解析は鉛直の場所打ちRC杭・鋼管杭・鋼管ソイルセメント杭に対応しています');
   }
 
-  const footingWeight = footing.lengthX * footing.lengthY * footing.thickness * footing.unitWeightConcrete;
+  const footingWeight = loadCase.includeFootingWeight === false
+    ? 0
+    : footing.lengthX * footing.lengthY * footing.thickness * footing.unitWeightConcrete;
   const verticalLoad = loadCase.verticalForceV + footingWeight;
   const sumKv = activePiles.reduce((sum, pile) => sum + springsMap[pile.pileSpecId].kv, 0);
   const sumKvX = activePiles.reduce((sum, pile) => sum + springsMap[pile.pileSpecId].kv * pile.x, 0);
