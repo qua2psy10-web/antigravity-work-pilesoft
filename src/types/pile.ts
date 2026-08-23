@@ -29,6 +29,32 @@ export type PileHeadJointType =
   | 'hinge'             // ヒンジ結合
   | 'semi_rigid';       // 弾性バネ結合
 
+export type PileHeadConnectionMethod = 'A' | 'B';
+
+export interface PileHeadRebarLayer {
+  id: string;
+  type: 'anchor' | 'welded'; // 定着鉄筋 / 杭外周への溶接鉄筋
+  diameter: number;          // 鉄筋径 d (mm)
+  count: number;             // 本数
+  cover: number;             // 仮想RC断面外縁から鉄筋中心まで (mm)
+  allowableTensileStress: number; // 常時許容引張応力度 σsa (N/mm²)
+  bondStress: number;        // 許容付着応力度 τoa (N/mm²)
+  availableAnchorageLength: number; // フーチング内で確保できる定着長 (mm)
+  weldLegSize?: number;      // すみ肉溶接脚長 λ (mm)
+  allowableWeldShearStress?: number; // 許容せん断応力度 τsa (N/mm²)
+  providedWeldLength?: number; // 1本当たりの実溶接長 (mm)
+}
+
+export interface PileHeadJointSpecification {
+  method: PileHeadConnectionMethod;
+  embedmentLength: number;       // 杭のフーチング内埋込み長 L (mm)
+  verticalEffectiveDepth: number;// 鉛直押抜きせん断の有効厚 h (mm)
+  pulloutEffectiveDepth: number; // 引抜きせん断の抵抗厚 ht (mm、方法A)
+  horizontalEffectiveDepth?: number; // 水平押抜きの有効厚 h' (mm、未指定は端距離から算定)
+  virtualSectionDiameter?: number; // 仮想RC断面直径 Do (mm、方法B)
+  rebarLayers?: PileHeadRebarLayer[];
+}
+
 export interface PileSectionSegment {
   id: string;
   depthTop: number;          // 杭頭からの区間上端 z (m)
@@ -87,6 +113,7 @@ export interface PileSpecification {
   allowableSteelShearStress?: number;  // SC外殻鋼管の許容せん断応力度 (N/mm²)
   steelYieldStrength?: number;         // 鋼管の降伏強度 σy (N/mm², 例: SKK400=235, SKK490=315)
   sectionSegments?: PileSectionSegment[]; // 杭頭からの鋼管板厚・材質区分
+  pileHeadJoint?: PileHeadJointSpecification; // 杭頭結合方法A/Bと補強・定着条件
 }
 
 export interface PileNode {

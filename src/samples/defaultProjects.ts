@@ -111,6 +111,18 @@ export const defaultProject: ProjectData = {
       allowableCompressiveStress: 8.0,
       allowableTensileStress: 180.0,
       allowableShearStress: 0.36,
+      pileHeadJoint: {
+        method: 'B',
+        embedmentLength: 100,
+        verticalEffectiveDepth: 1500,
+        pulloutEffectiveDepth: 100,
+        horizontalEffectiveDepth: 600,
+        virtualSectionDiameter: 1400,
+        rebarLayers: [{
+          id: 'J1', type: 'anchor', diameter: 25, count: 24, cover: 250,
+          allowableTensileStress: 200, bondStress: 1.6, availableAnchorageLength: 1500,
+        }],
+      },
     },
   },
   footing: {
@@ -468,6 +480,10 @@ export const mixedPileRetrofitSampleProject: ProjectData = {
       sectionSegments: [
         { id: 'EX-S1', depthTop: 0, depthBottom: 15, wallThickness: 14, corrosionAllowance: 2, steelYieldStrength: 235 },
       ],
+      pileHeadJoint: {
+        method: 'A', embedmentLength: 600, verticalEffectiveDepth: 1500,
+        pulloutEffectiveDepth: 100, horizontalEffectiveDepth: 750,
+      },
     },
     'spec-added-rc-1000': {
       id: 'spec-added-rc-1000', pileType: 'cast_in_place_rc', method: 'cast_in_place', bearingType: 'end_bearing',
@@ -478,6 +494,15 @@ export const mixedPileRetrofitSampleProject: ProjectData = {
       concreteStrengthFck: 24, rebarType: 'SD295', rebarDiameter: 29, rebarCount: 20,
       rebarCover: 100, stirrupDiameter: 13, stirrupPitch: 150,
       allowableCompressiveStress: 8, allowableTensileStress: 180, allowableShearStress: 0.23,
+      pileHeadJoint: {
+        method: 'B', embedmentLength: 100, verticalEffectiveDepth: 1500,
+        pulloutEffectiveDepth: 100, horizontalEffectiveDepth: 750,
+        virtualSectionDiameter: 1200,
+        rebarLayers: [{
+          id: 'J1', type: 'anchor', diameter: 22, count: 16, cover: 250,
+          allowableTensileStress: 180, bondStress: 1.6, availableAnchorageLength: 1500,
+        }],
+      },
     },
   },
   footing: {

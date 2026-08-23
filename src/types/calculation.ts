@@ -88,14 +88,67 @@ export interface SectionStressCheckResult {
   notes: string[];
 }
 
+export interface PileHeadJointRebarLayerCheck {
+  id: string;
+  type: 'anchor' | 'welded';
+  diameter: number;
+  count: number;
+  providedArea: number;          // mm²
+  rebarStress: number;           // N/mm²（絶対値）
+  allowableRebarStress: number;  // N/mm²
+  developmentLength: number;     // Lo (mm)
+  requiredAnchorageLength: number; // L = Lo + 10d (mm)
+  availableAnchorageLength: number; // mm
+  anchorageUtilization: number;
+  requiredWeldLength?: number;   // 1本当たり (mm)
+  providedWeldLength?: number;   // 1本当たり (mm)
+  weldUtilization?: number;
+  isPass: boolean;
+}
+
 export interface PileHeadJointCheckResult {
   loadCaseId: string;
   pileNodeId: string;
+  connectionMethod: 'A' | 'B';
+  pileDiameter: number;          // mm
+  embedmentLength: number;       // mm
+  verticalEffectiveDepth: number;// mm
+  horizontalEffectiveDepth: number; // mm
+  pulloutEffectiveDepth: number; // mm
+
+  verticalBearingStress: number;
+  allowableVerticalBearingStress: number;
   punchingShearStress: number;     // 押抜きせん断応力度 τp (N/mm²)
   allowablePunchingShear: number;  // 許容押抜きせん断応力度 (N/mm²)
   bearingStress: number;           // コンクリート支圧応力度 σb (N/mm²)
   allowableBearingStress: number;  // 許容支圧応力度 (N/mm²)
-  virtualRcStressRatio: number;    // 仮想RC断面応力比
+  pulloutPunchingStress: number;
+  allowablePulloutPunchingStress: number;
+  horizontalBearingStress: number;
+  allowableHorizontalBearingStress: number;
+  horizontalPunchingStress: number;
+  allowableHorizontalPunchingStress: number;
+
+  virtualSectionDiameter?: number;
+  virtualRcConcreteStress?: number;
+  allowableVirtualRcConcreteStress?: number;
+  virtualRcRebarStress?: number;
+  allowableVirtualRcRebarStress?: number;
+  neutralAxisDepth?: number;
+  providedRebarArea?: number;
+  requiredRebarArea?: number;
+  rebarLayerChecks: PileHeadJointRebarLayerCheck[];
+  virtualRcStressRatio: number;    // 仮想RC断面の最大応力比
+  verticalBearingUtilization: number;
+  verticalPunchingUtilization: number;
+  pulloutPunchingUtilization: number;
+  horizontalBearingUtilization: number;
+  horizontalPunchingUtilization: number;
+  anchorageUtilization: number;
+  weldUtilization: number;
+  governingUtilization: number;
+  governingCheck: string;
+  notes: string[];
   isPass: boolean;
 }
 

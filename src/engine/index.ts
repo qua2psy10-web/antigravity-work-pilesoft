@@ -283,7 +283,8 @@ export function runFullDesignCalculation(
         node.id,
         reaction.axialForceP,
         reaction.shearForceH,
-        reaction.bendingMomentM
+        reaction.bendingMomentM,
+        node,
       );
       jointChecks.push(jCheck);
 
@@ -426,6 +427,7 @@ export function runFullDesignCalculation(
           reaction.axialForceP,
           reaction.shearForceH,
           reaction.bendingMomentM,
+          node,
         );
       });
       result.pileCapacityChecks = result.pileCapacityChecks.map((check) => {
