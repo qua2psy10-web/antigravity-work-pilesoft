@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import { CalculationResult } from '../../types/calculation';
 import { PileNode, PileSpecification } from '../../types/pile';
 import { PileStressChartCanvas } from '../graphics/PileStressChartCanvas';
-import { CheckCircle2, XCircle, TrendingUp } from 'lucide-react';
+import { CheckCircle2, XCircle, TrendingUp, Waves } from 'lucide-react';
 
 interface StabilityResultViewProps {
   results: CalculationResult[];
   pileSpecs: { [id: string]: PileSpecification };
   pileNodes: PileNode[];
 }
+
+const formatGl = (depth: number) => `GL${depth >= 0 ? '-' : '+'}${Math.abs(depth).toFixed(2)} m`;
 
 export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
   results,
@@ -89,6 +91,26 @@ export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
         </section>
       ) : null}
 
+      <section className={`rounded-lg border p-4 text-xs shadow-sm ${currentResult.buoyancy.mode === 'consider' ? 'border-cyan-300 bg-cyan-50 text-cyan-950' : 'border-slate-200 bg-white text-slate-800'}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 font-black"><Waves className="h-4 w-4 text-cyan-600" />地下水位・浮力荷重</h3>
+            <p className="mt-1 text-[11px] opacity-80">Vd = 入力V + 底版自重 - 適用浮力</p>
+          </div>
+          <span className={`rounded border px-2 py-1 font-black ${currentResult.buoyancy.mode === 'consider' ? 'border-cyan-400 bg-white text-cyan-800' : 'border-slate-300 bg-slate-50 text-slate-600'}`}>
+            浮力{currentResult.buoyancy.mode === 'consider' ? '考慮' : '無視'}
+          </span>
+        </div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-5">
+          <div className="rounded border border-current/15 bg-white p-3"><div className="font-bold opacity-70">ケース水位</div><div className="mt-1 font-mono font-black">{formatGl(currentResult.buoyancy.waterLevelGL)}</div><div className="text-[10px] opacity-70">底版下面から {currentResult.buoyancy.waterHeightAboveFootingBottom.toFixed(2)} m</div></div>
+          <div className="rounded border border-current/15 bg-white p-3"><div className="font-bold opacity-70">底版自重</div><div className="mt-1 font-mono font-black">{currentResult.buoyancy.includedFootingWeight.toLocaleString()} kN</div><div className="text-[10px] opacity-70">総重量 {currentResult.buoyancy.footingGrossWeight.toLocaleString()} kN</div></div>
+          <div className="rounded border border-current/15 bg-white p-3"><div className="font-bold opacity-70">底版浮力</div><div className="mt-1 font-mono font-black">{currentResult.buoyancy.footingBuoyantForce.toLocaleString()} kN</div><div className="text-[10px] opacity-70">浸水高 {currentResult.buoyancy.footingSubmergedHeight.toFixed(2)} m</div></div>
+          <div className="rounded border border-current/15 bg-white p-3"><div className="font-bold opacity-70">脚柱浮力</div><div className="mt-1 font-mono font-black">{currentResult.buoyancy.columnBuoyantForce.toLocaleString()} kN</div><div className="text-[10px] opacity-70">浸水高 {currentResult.buoyancy.columnSubmergedHeight.toFixed(2)} m</div></div>
+          <div className="rounded border border-current/15 bg-white p-3"><div className="font-bold opacity-70">解析鉛直力 Vd</div><div className="mt-1 font-mono font-black">{currentResult.buoyancy.designVerticalForce.toLocaleString()} kN</div><div className="text-[10px] opacity-70">適用浮力 {currentResult.buoyancy.appliedBuoyantForce.toLocaleString()} kN</div></div>
+        </div>
+        <p className="mt-2 text-[10px] opacity-75">{currentResult.buoyancy.mode === 'consider' ? currentResult.buoyancy.notes[2] : `潜在浮力 ${currentResult.buoyancy.totalPotentialBuoyantForce.toLocaleString()} kN は本ケースの解析鉛直力に適用していません。`}</p>
+      </section>
+
       {/* サマリーカード：変位 & 支持力照査 */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
         {/* 水平変位 */}
@@ -156,7 +178,7 @@ export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
       {/* メインエリア：杭頭反力テーブル & 断面力ダイアグラム */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* 左側：各杭の杭頭反力一覧 (6 cols) */}
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-4">
+        <div className="min-w-0 space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm lg:col-span-6">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-blue-600" />
@@ -223,7 +245,7 @@ export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
         </div>
 
         {/* 右側：深度方向断面力ダイアグラム (6 cols) */}
-        <div className="lg:col-span-6 flex justify-center">
+        <div className="flex min-w-0 justify-center overflow-x-auto lg:col-span-6">
           <PileStressChartCanvas
             profile={currentProfile}
             pileDiameter={pileSpec?.diameter || 1.2}

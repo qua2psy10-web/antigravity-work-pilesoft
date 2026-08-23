@@ -7,6 +7,7 @@ import { buildMomentCurvatureEnvelope } from './momentCurvature';
 import { calculatePileMaterialVolume, calculateScPileWeight } from './pileSection';
 import { footingThicknessAt } from './footingCheck';
 import { calculateLiquefaction, liquefactionReductionFactor } from './liquefaction';
+import { calculateBuoyancy } from './buoyancy';
 import { defaultProject, mixedPileRetrofitSampleProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, twoColumnFootingSampleProject } from '../samples/defaultProjects';
 
 describe('杭基礎計算の安全側ガード', () => {
@@ -56,6 +57,43 @@ describe('杭基礎計算の安全側ガード', () => {
 
     expect(allowable.bearing).toBeCloseTo(capacity.ru / 2.5, 1);
     expect(allowable.pullout).toBeCloseTo(capacity.qs / 4 + capacity.pileWeightWp, 1);
+  });
+
+  it('ケース水位から底版の部分浸水浮力と補正後鉛直力を算定する', () => {
+    const project = structuredClone(defaultProject);
+    const loadCase = { ...project.loadCases[3], buoyancyMode: 'consider' as const, waterLevelGL: 0.5 };
+    const result = calculateBuoyancy(project.footing, loadCase, project.ground.groundWaterLevel);
+
+    expect(result.waterHeightAboveFootingBottom).toBe(1);
+    expect(result.footingSubmergedHeight).toBe(1);
+    expect(result.footingGrossWeight).toBeCloseTo(3258.5, 1);
+    expect(result.footingBuoyantForce).toBeCloseTo(651.7, 1);
+    expect(result.columnBuoyantForce).toBe(0);
+    expect(result.designVerticalForce).toBeCloseTo(10406.8, 1);
+  });
+
+  it('水位が底版上面より高い場合は脚柱浮力を加算する', () => {
+    const project = structuredClone(defaultProject);
+    const loadCase = { ...project.loadCases[3], buoyancyMode: 'consider' as const, waterLevelGL: -1.5 };
+    const result = calculateBuoyancy(project.footing, loadCase, project.ground.groundWaterLevel);
+
+    expect(result.footingSubmergedHeight).toBe(2);
+    expect(result.columnSubmergedHeight).toBe(1);
+    expect(result.footingBuoyantForce).toBeCloseTo(1303.4, 1);
+    expect(result.columnBuoyantForce).toBeCloseTo(49, 1);
+    expect(result.appliedBuoyantForce).toBeCloseTo(1352.4, 1);
+  });
+
+  it('浮力考慮ケースは適用浮力分だけ杭群の鉛直反力合計を低減する', () => {
+    const project = structuredClone(defaultProject);
+    const base = { ...project.loadCases[0], id: 'buoy-ignore', horizontalForceH: 0, momentM: 0, buoyancyMode: 'ignore' as const, waterLevelGL: 0.5 };
+    const considered = { ...base, id: 'buoy-consider', buoyancyMode: 'consider' as const };
+    const results = runFullDesignCalculation(project.ground, project.pileSpecs, project.pileNodes, project.footing, [base, considered]);
+    const sum = (index: number) => results[index].pileReactions.reduce((total, reaction) => total + reaction.axialForceP, 0);
+
+    expect(results[1].buoyancy.appliedBuoyantForce).toBeCloseTo(651.7, 1);
+    expect(sum(0) - sum(1)).toBeCloseTo(651.7, 0);
+    expect(sum(1)).toBeCloseTo(results[1].buoyancy.designVerticalForce, 0);
   });
 
   it('L2 Type II は Type I と別の地震動を液状化低減へ使う', () => {
