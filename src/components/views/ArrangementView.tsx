@@ -239,11 +239,13 @@ export const ArrangementView: React.FC<ArrangementViewProps> = ({
             配置杭リスト（計 {pileNodes.filter((p) => !p.isOmitted).length} 本）
           </h3>
 
-          <div className="max-h-60 overflow-y-auto">
+          <div className="max-h-60 overflow-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50 text-slate-700 border-b border-slate-200 sticky top-0 font-bold">
                   <th className="py-2 px-3">杭番号</th>
+                  <th className="py-2 px-3">施工区分</th>
+                  <th className="py-2 px-3">杭仕様</th>
                   <th className="py-2 px-3">X座標 (m)</th>
                   <th className="py-2 px-3">Y座標 (m)</th>
                   <th className="py-2 px-3">傾斜角 θ (deg)</th>
@@ -254,6 +256,26 @@ export const ArrangementView: React.FC<ArrangementViewProps> = ({
                 {pileNodes.map((pile, idx) => (
                   <tr key={pile.id} className={pile.isOmitted ? 'opacity-40 bg-slate-50' : 'hover:bg-slate-50'}>
                     <td className="py-2 px-3 font-bold text-slate-900 font-mono">P{idx + 1}</td>
+                    <td className="py-2 px-3">
+                      <select
+                        aria-label={`${pile.id} 施工区分`}
+                        value={pile.constructionRole ?? 'general'}
+                        onChange={(event) => handleUpdateNode(pile.id, { constructionRole: event.target.value === 'general' ? undefined : event.target.value as 'existing' | 'added' })}
+                        className="w-20 rounded border border-slate-300 bg-slate-50 px-1.5 py-1 text-xs"
+                      >
+                        <option value="general">一般</option><option value="existing">既設杭</option><option value="added">増し杭</option>
+                      </select>
+                    </td>
+                    <td className="py-2 px-3">
+                      <select
+                        aria-label={`${pile.id} 杭仕様`}
+                        value={pile.pileSpecId}
+                        onChange={(event) => handleUpdateNode(pile.id, { pileSpecId: event.target.value })}
+                        className="w-36 rounded border border-slate-300 bg-slate-50 px-1.5 py-1 font-mono text-xs"
+                      >
+                        {Object.values(pileSpecs).map((spec) => <option key={spec.id} value={spec.id}>{spec.id}</option>)}
+                      </select>
+                    </td>
                     <td className="py-2 px-3">
                       <input
                         type="number"

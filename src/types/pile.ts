@@ -61,6 +61,7 @@ export interface PileSpecification {
   modulusE: number;         // ヤング係数 E (kN/m², 例: RC=2.5e7, 鋼材=2.0e8)
   momentOfInertiaI: number; // 断面二次モーメント I (m⁴)
   crossSectionAreaA: number;// 断面積 A (m²)
+  axialSpringKvOverride?: number; // 軸方向バネ定数 Kv の直接指定値 (kN/m)。未指定時は自動算定
   concreteStrengthFck?: number; // 設計基準強度 σck (N/mm², 例: 24, 30)
   phcClass?: 'A' | 'B' | 'C';   // PHC杭種別
   phcWallThickness?: number;    // PHC杭厚さ t (mm)
@@ -97,6 +98,7 @@ export interface PileNode {
   inclinationAngle: number; // 傾斜角 θ (deg, 0:鉛直, 正:外開き/傾斜)
   isOmitted?: boolean;  // 中抜きフラグ
   pileSpecId: string;   // 適用する杭仕様ID
+  constructionRole?: 'existing' | 'added'; // 補強基礎の施工段階区分（未指定は既設相当）
 }
 
 export interface FootingDimension {

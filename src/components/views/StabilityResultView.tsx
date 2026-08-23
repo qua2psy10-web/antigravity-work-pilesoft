@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { CalculationResult } from '../../types/calculation';
-import { PileSpecification } from '../../types/pile';
+import { PileNode, PileSpecification } from '../../types/pile';
 import { PileStressChartCanvas } from '../graphics/PileStressChartCanvas';
 import { CheckCircle2, XCircle, TrendingUp } from 'lucide-react';
 
 interface StabilityResultViewProps {
   results: CalculationResult[];
   pileSpecs: { [id: string]: PileSpecification };
+  pileNodes: PileNode[];
 }
 
 export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
   results,
   pileSpecs,
+  pileNodes,
 }) => {
   const [selectedCaseIndex, setSelectedCaseIndex] = useState<number>(0);
   const [selectedPileId, setSelectedPileId] = useState<string>('');
@@ -25,9 +27,11 @@ export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
   }
 
   const currentResult = results[selectedCaseIndex] || results[0];
-  const pileSpec = Object.values(pileSpecs)[0];
-
   const pileId = selectedPileId || currentResult.pileReactions[0]?.pileNodeId || 'p1';
+  const pileNodeById = new Map(pileNodes.map((node) => [node.id, node]));
+  const selectedPileNode = pileNodeById.get(pileId);
+  const pileSpec = pileSpecs[selectedPileNode?.pileSpecId ?? ''] ?? Object.values(pileSpecs)[0];
+  const selectedSpring = currentResult.springMatricesBySpec[selectedPileNode?.pileSpecId ?? ''] ?? currentResult.springMatrix;
   const currentProfile = currentResult.pileDepthProfiles[pileId] || [];
   const horizontalDisplacement = currentResult.loadDisplacementCurve?.designDisplacement ??
     Math.abs(currentResult.footingDisplacement.deltaX);
@@ -58,6 +62,32 @@ export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
           </button>
         ))}
       </div>
+
+      {currentResult.constructionStage ? (
+        <section className="rounded-lg border border-violet-200 bg-violet-50 p-4 text-xs text-violet-950 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-black">施工段階荷重の重ね合わせ</h3>
+              <p className="mt-1 text-violet-800">{currentResult.constructionStage.notes[0]}</p>
+            </div>
+            <span className="rounded border border-violet-300 bg-white px-2 py-1 font-black">
+              {currentResult.constructionStage.mode === 'existing_only' ? '既設杭のみ' : '補強後・全杭で増分負担'}
+            </span>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            {currentResult.constructionStage.roleSummaries.map((summary) => (
+              <div key={summary.role} className="rounded border border-violet-200 bg-white p-3">
+                <div className="font-black">{summary.role === 'existing' ? '既設杭' : '増し杭'} {summary.pileCount}本</div>
+                <div className="mt-1 font-mono">ΣP={summary.totalAxialForce.toLocaleString()} kN / Pmax={summary.maxCompression.toLocaleString()} kN</div>
+              </div>
+            ))}
+            <div className="rounded border border-violet-200 bg-white p-3">
+              <div className="font-black">基準ケースからの増分作用</div>
+              <div className="mt-1 font-mono">ΔV={currentResult.constructionStage.incrementalVerticalForce.toLocaleString()} / ΔH={currentResult.constructionStage.incrementalHorizontalForce.toLocaleString()} kN</div>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {/* サマリーカード：変位 & 支持力照査 */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
@@ -140,6 +170,7 @@ export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
               <thead>
                 <tr className="bg-slate-50 text-slate-700 border-b border-slate-200 font-bold">
                   <th className="py-2.5 px-3">杭番号</th>
+                  <th className="py-2.5 px-2">区分</th>
                   <th className="py-2.5 px-2">X (m)</th>
                   <th className="py-2.5 px-2">軸力 P (kN)</th>
                   <th className="py-2.5 px-2">水平力 H (kN)</th>
@@ -150,6 +181,7 @@ export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
               <tbody className="divide-y divide-slate-100">
                 {currentResult.pileReactions.map((r) => {
                   const isSelected = (selectedPileId || currentResult.pileReactions[0].pileNodeId) === r.pileNodeId;
+                  const role = pileNodeById.get(r.pileNodeId)?.constructionRole;
                   return (
                     <tr
                       key={r.pileNodeId}
@@ -160,7 +192,8 @@ export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
                           : 'hover:bg-slate-50'
                       }`}
                     >
-                      <td className="py-2.5 px-3 font-mono font-bold text-blue-700">P{r.index}</td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-blue-700">{r.pileNodeId}</td>
+                      <td className="py-2.5 px-2"><span className={`rounded px-1.5 py-0.5 font-bold ${role === 'added' ? 'bg-orange-100 text-orange-800' : 'bg-slate-200 text-slate-700'}`}>{role === 'added' ? '増し杭' : role === 'existing' ? '既設杭' : '一般'}</span></td>
                       <td className="py-2.5 px-2 font-mono text-slate-700">{r.x.toFixed(2)}</td>
                       <td className="py-2.5 px-2 font-mono text-amber-700 font-bold">
                         {r.axialForceP.toLocaleString()}
@@ -179,12 +212,12 @@ export const StabilityResultView: React.FC<StabilityResultViewProps> = ({
           <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 text-[11px] text-slate-600 space-y-1">
             <div className="font-bold text-slate-800 mb-1">【杭頭バネマトリックス (Chang解)】</div>
             <div className="grid grid-cols-2 gap-2 font-mono">
-              <div>K1 = <span className="font-bold text-slate-900">{currentResult.springMatrix.k1.toLocaleString()}</span> kN/m</div>
-              <div>K2 = <span className="font-bold text-slate-900">{currentResult.springMatrix.k2.toLocaleString()}</span> kN/rad</div>
-              <div>K4 = <span className="font-bold text-slate-900">{currentResult.springMatrix.k4.toLocaleString()}</span> kN·m/rad</div>
-              <div>Kv = <span className="font-bold text-slate-900">{currentResult.springMatrix.kv.toLocaleString()}</span> kN/m</div>
-              <div>β = <span className="font-bold text-slate-900">{currentResult.springMatrix.beta.toFixed(4)}</span> m⁻¹</div>
-              <div>kH = <span className="font-bold text-slate-900">{currentResult.springMatrix.kh.toLocaleString()}</span> kN/m³</div>
+              <div>K1 = <span className="font-bold text-slate-900">{selectedSpring.k1.toLocaleString()}</span> kN/m</div>
+              <div>K2 = <span className="font-bold text-slate-900">{selectedSpring.k2.toLocaleString()}</span> kN/rad</div>
+              <div>K4 = <span className="font-bold text-slate-900">{selectedSpring.k4.toLocaleString()}</span> kN·m/rad</div>
+              <div>Kv = <span className="font-bold text-slate-900">{selectedSpring.kv.toLocaleString()}</span> kN/m</div>
+              <div>β = <span className="font-bold text-slate-900">{selectedSpring.beta.toFixed(4)}</span> m⁻¹</div>
+              <div>kH = <span className="font-bold text-slate-900">{selectedSpring.kh.toLocaleString()}</span> kN/m³</div>
             </div>
           </div>
         </div>

@@ -21,6 +21,9 @@ export interface LoadCase {
   safetyFactorBearing: number;   // 支持力安全係数 (常時:3.0, 風時:2.5, L1地震時:2.0, L2:1.0)
   safetyFactorPullout: number;   // 引抜き安全係数 (常時:6.0, 地震時:3.0)
   allowableDisplacement: number; // 許容水平変位 (mm, 通常 常時:15mm, 地震時:0.025D または 50mm)
+  constructionStage?: 'existing_only' | 'post_retrofit'; // 既設死荷重時／増し杭補強後
+  baselineLoadCaseId?: string; // 補強後ケースが重ね合わせる既設死荷重ケースID
+  includeFootingWeight?: boolean; // falseの場合、入力Vを底版自重込みの作用力として扱う
 }
 
 export interface DesignProject {

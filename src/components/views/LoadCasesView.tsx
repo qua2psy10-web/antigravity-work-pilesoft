@@ -50,6 +50,7 @@ export const LoadCasesView: React.FC<LoadCasesViewProps> = ({
             <p className="text-xs text-slate-500 mt-1">
               フーチング上面・底面に作用する鉛直力 V、水平力 H、回転モーメント M を設定します。
             </p>
+            <p className="mt-1 text-[11px] text-violet-700">補強基礎では「既設杭のみ」を先に置き、補強後ケースでその基準ケースとの差分を全杭へ分配します。</p>
           </div>
           <button
             onClick={handleAddCase}
@@ -65,6 +66,8 @@ export const LoadCasesView: React.FC<LoadCasesViewProps> = ({
             <thead>
               <tr className="bg-slate-50 text-slate-700 border-b border-slate-200 font-bold">
                 <th className="py-3 px-3">ケース名</th>
+                <th className="py-3 px-3">施工段階</th>
+                <th className="py-3 px-3">既設死荷重基準</th>
                 <th className="py-3 px-3">区分</th>
                 <th className="py-3 px-3 flex items-center gap-1">
                   <ArrowDownCircle className="w-3.5 h-3.5 text-blue-600" />
@@ -99,6 +102,35 @@ export const LoadCasesView: React.FC<LoadCasesViewProps> = ({
                       onChange={(e) => handleUpdate(index, { name: e.target.value })}
                       className="bg-slate-50 border border-slate-300 rounded px-2.5 py-1.5 text-slate-900 font-bold text-xs w-48 focus:outline-none focus:border-blue-500"
                     />
+                  </td>
+                  <td className="py-3 px-3">
+                    <select
+                      aria-label={`${lc.name} 施工段階`}
+                      value={lc.constructionStage ?? 'single'}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        handleUpdate(index, value === 'single'
+                          ? { constructionStage: undefined, baselineLoadCaseId: undefined }
+                          : value === 'existing_only'
+                            ? { constructionStage: 'existing_only', baselineLoadCaseId: undefined }
+                            : { constructionStage: 'post_retrofit', baselineLoadCaseId: lc.baselineLoadCaseId ?? loadCases.find((item) => item.constructionStage === 'existing_only')?.id });
+                      }}
+                      className="w-28 rounded border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs"
+                    >
+                      <option value="single">一括載荷</option><option value="existing_only">既設杭のみ</option><option value="post_retrofit">補強後</option>
+                    </select>
+                  </td>
+                  <td className="py-3 px-3">
+                    <select
+                      aria-label={`${lc.name} 既設死荷重基準`}
+                      value={lc.baselineLoadCaseId ?? ''}
+                      disabled={lc.constructionStage !== 'post_retrofit'}
+                      onChange={(event) => handleUpdate(index, { baselineLoadCaseId: event.target.value || undefined })}
+                      className="w-36 rounded border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs disabled:opacity-40"
+                    >
+                      <option value="">-</option>
+                      {loadCases.filter((item) => item.constructionStage === 'existing_only').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
                   </td>
                   <td className="py-3 px-3">
                     <select

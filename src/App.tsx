@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { defaultProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, twoColumnFootingSampleProject, ProjectData } from './samples/defaultProjects';
+import { defaultProject, mixedPileRetrofitSampleProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, twoColumnFootingSampleProject, ProjectData } from './samples/defaultProjects';
 import { runFullDesignCalculation } from './engine';
 import { CalculationResult } from './types/calculation';
 import { Navbar } from './components/layout/Navbar';
@@ -41,7 +41,7 @@ export function App() {
     }
   };
 
-  const handleResetToSample = (type: 'rc' | 'steel' | 'phc' | 'sc' | 'sc_phc' | 'footing') => {
+  const handleResetToSample = (type: 'rc' | 'steel' | 'phc' | 'sc' | 'sc_phc' | 'footing' | 'mixed') => {
     if (type === 'rc') {
       setProjectData(defaultProject);
     } else if (type === 'phc') {
@@ -52,8 +52,10 @@ export function App() {
       setProjectData(scPileSampleProject);
     } else if (type === 'sc_phc') {
       setProjectData(scPhcSampleProject);
-    } else {
+    } else if (type === 'footing') {
       setProjectData(twoColumnFootingSampleProject);
+    } else {
+      setProjectData(mixedPileRetrofitSampleProject);
     }
   };
 
@@ -111,6 +113,7 @@ export function App() {
           <StabilityResultView
             results={results}
             pileSpecs={projectData.pileSpecs}
+            pileNodes={projectData.pileNodes}
           />
         )}
 

@@ -120,11 +120,12 @@ export const PileArrangementCanvas: React.FC<PileArrangementCanvasProps> = ({
         const py = cy + pile.y * scale;
 
         // 杭円形
-        ctx.fillStyle = '#e0f2fe';
+        const isAdded = pile.constructionRole === 'added';
+        ctx.fillStyle = isAdded ? '#ffedd5' : '#e0f2fe';
         ctx.beginPath();
         ctx.arc(px, py, pileRadius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#0284c7';
+        ctx.strokeStyle = isAdded ? '#ea580c' : '#0284c7';
         ctx.lineWidth = 2;
         ctx.stroke();
 
@@ -133,7 +134,7 @@ export const PileArrangementCanvas: React.FC<PileArrangementCanvasProps> = ({
         ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`P${index + 1}`, px, py);
+        ctx.fillText(pile.constructionRole ? pile.id.toUpperCase() : `P${index + 1}`, px, py);
 
         // 斜杭の場合矢印
         if (pile.inclinationAngle !== 0) {
@@ -147,6 +148,15 @@ export const PileArrangementCanvas: React.FC<PileArrangementCanvasProps> = ({
           ctx.stroke();
         }
       });
+      if (pileNodes.some((pile) => pile.constructionRole)) {
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#0369a1';
+        ctx.fillText('● 既設杭', fx, fy + fh + 28);
+        ctx.fillStyle = '#ea580c';
+        ctx.fillText('● 増し杭', fx + 70, fy + fh + 28);
+      }
     } else {
       // ================= 立面図描画 =================
       const cx = width / 2;

@@ -5,7 +5,7 @@ import { DesignProject } from '../../types/load';
 interface NavbarProps {
   project: DesignProject;
   onRunCalculation: () => void;
-  onResetToSample: (type: 'rc' | 'steel' | 'phc' | 'sc' | 'sc_phc' | 'footing') => void;
+  onResetToSample: (type: 'rc' | 'steel' | 'phc' | 'sc' | 'sc_phc' | 'footing' | 'mixed') => void;
   activeTab: string;
   onChangeTab: (tab: string) => void;
 }
@@ -79,6 +79,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button onClick={() => onResetToSample('sc')} className="px-2.5 py-1 text-slate-700 hover:text-blue-600 font-medium rounded hover:bg-white transition-all" title="SC杭2断面モデルをロード">SC杭例</button>
             <button onClick={() => onResetToSample('sc_phc')} className="px-2.5 py-1 text-slate-700 hover:text-blue-600 font-medium rounded hover:bg-white transition-all" title="SC＋PHC複合杭モデルをロード">SC＋PHC例</button>
             <button onClick={() => onResetToSample('footing')} className="px-2.5 py-1 text-slate-700 hover:text-blue-600 font-medium rounded hover:bg-white transition-all" title="2柱テーパー底版モデルをロード">2柱底版例</button>
+            <button onClick={() => onResetToSample('mixed')} className="px-2.5 py-1 text-slate-700 hover:text-blue-600 font-medium rounded hover:bg-white transition-all" title="既設杭＋増し杭の施工段階モデルをロード">増し杭例</button>
           </div>
 
           {/* 計算実行ボタン */}

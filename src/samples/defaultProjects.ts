@@ -429,3 +429,79 @@ export const twoColumnFootingSampleProject: ProjectData = {
     momentM: loadCase.momentM * 1.5,
   })),
 };
+
+/** kiso-Kui_5を参考にした既設鋼管杭9本＋増し場所打ち杭8本の施工段階解析例。 */
+export const mixedPileRetrofitSampleProject: ProjectData = {
+  ...defaultProject,
+  project: {
+    ...defaultProject.project,
+    id: 'sample_mixed_retrofit_07',
+    title: '既設杭＋増し杭 混合杭基礎施工段階解析例',
+    bridgeName: '既設橋脚耐震補強 増し杭基礎計算例',
+  },
+  pileSpecs: {
+    'spec-existing-steel-600': {
+      id: 'spec-existing-steel-600', pileType: 'steel_pipe', method: 'driven_hammer', bearingType: 'end_bearing',
+      diameter: 0.6, length: 15, wallThickness: 14, corrosionAllowance: 2,
+      modulusE: 2e8,
+      axialSpringKvOverride: 314099,
+      momentOfInertiaI: Math.PI * (0.596 ** 4 - 0.572 ** 4) / 64,
+      crossSectionAreaA: Math.PI * (0.596 ** 2 - 0.572 ** 2) / 4,
+      allowableCompressiveStress: 140, allowableTensileStress: 140,
+      allowableShearStress: 80, steelYieldStrength: 235,
+      sectionSegments: [
+        { id: 'EX-S1', depthTop: 0, depthBottom: 15, wallThickness: 14, corrosionAllowance: 2, steelYieldStrength: 235 },
+      ],
+    },
+    'spec-added-rc-1000': {
+      id: 'spec-added-rc-1000', pileType: 'cast_in_place_rc', method: 'cast_in_place', bearingType: 'end_bearing',
+      diameter: 1, length: 15, modulusE: 2.5e7,
+      axialSpringKvOverride: 412334,
+      momentOfInertiaI: Math.PI * 1 ** 4 / 64,
+      crossSectionAreaA: Math.PI * 1 ** 2 / 4,
+      concreteStrengthFck: 24, rebarType: 'SD295', rebarDiameter: 29, rebarCount: 20,
+      rebarCover: 100, stirrupDiameter: 13, stirrupPitch: 150,
+      allowableCompressiveStress: 8, allowableTensileStress: 180, allowableShearStress: 0.23,
+    },
+  },
+  footing: {
+    ...defaultProject.footing,
+    lengthX: 9,
+    lengthY: 9,
+    thickness: 2,
+  },
+  pileNodes: [
+    ...[-1.5, 0, 1.5].flatMap((x, colIndex) => [-1.5, 0, 1.5].map((y, rowIndex) => ({
+      id: `ex${colIndex * 3 + rowIndex + 1}`, rowIndex, colIndex, x, y,
+      inclinationAngle: 0, pileSpecId: 'spec-existing-steel-600', constructionRole: 'existing' as const,
+    }))),
+    ...[
+      [-3, -3], [-3, 0], [-3, 3], [0, -3], [0, 3], [3, -3], [3, 0], [3, 3],
+    ].map(([x, y], index) => ({
+      id: `add${index + 1}`, rowIndex: index, colIndex: index, x, y,
+      inclinationAngle: 0, pileSpecId: 'spec-added-rc-1000', constructionRole: 'added' as const,
+    })),
+  ],
+  loadCases: [
+    {
+      id: 'retrofit-existing-dead', name: '既設死荷重時', type: 'normal',
+      verticalForceV: 5553, horizontalForceH: 0, momentM: 0,
+      allowableStressFactor: 1, safetyFactorBearing: 3, safetyFactorPullout: 6,
+      allowableDisplacement: 15, constructionStage: 'existing_only', includeFootingWeight: false,
+    },
+    {
+      id: 'retrofit-normal', name: '補強後 常時', type: 'normal',
+      verticalForceV: 10159, horizontalForceH: 0, momentM: 0,
+      allowableStressFactor: 1, safetyFactorBearing: 3, safetyFactorPullout: 6,
+      allowableDisplacement: 15, constructionStage: 'post_retrofit',
+      baselineLoadCaseId: 'retrofit-existing-dead', includeFootingWeight: false,
+    },
+    {
+      id: 'retrofit-seismic-l1', name: '補強後 地震時L1', type: 'seismic_l1',
+      verticalForceV: 8957, horizontalForceH: 2239.5, momentM: 11958.1,
+      allowableStressFactor: 1.5, safetyFactorBearing: 2, safetyFactorPullout: 3,
+      allowableDisplacement: 15, constructionStage: 'post_retrofit',
+      baselineLoadCaseId: 'retrofit-existing-dead', includeFootingWeight: false,
+    },
+  ],
+};

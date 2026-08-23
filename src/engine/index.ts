@@ -3,6 +3,7 @@ import { PileSpecification, PileNode, FootingDimension } from '../types/pile';
 import { LoadCase } from '../types/load';
 import {
   CalculationResult,
+  ConstructionStageResult,
   MomentCurvatureCheckResult,
   PileCapacityCheckResult,
   PileDepthStressPoint,
@@ -16,7 +17,7 @@ import {
   SeismicReductionLevel,
 } from './bearingCapacity';
 import { calculateSubgradeReactionAndSprings } from './subgradeReaction';
-import { solvePileGroupDisplacement } from './matrixSolver';
+import { MatrixSolveResult, solvePileGroupDisplacement } from './matrixSolver';
 import { calculatePileDepthProfile } from './pileStress';
 import { checkPileSectionStress } from './sectionCheck';
 import { checkPileHeadJoint } from './pileHeadCheck';
@@ -27,6 +28,73 @@ import {
   canRunPileGroupIncrementalAnalysis,
   runPileGroupIncrementalAnalysis,
 } from './incrementalNonlinear';
+
+function combineConstructionStageResults(
+  baseline: MatrixSolveResult,
+  incremental: MatrixSolveResult,
+  pileNodes: PileNode[],
+): MatrixSolveResult {
+  const baselineByPile = new Map(baseline.reactions.map((reaction) => [reaction.pileNodeId, reaction]));
+  const nodeById = new Map(pileNodes.map((node) => [node.id, node]));
+  return {
+    displacement: {
+      deltaX: Number((baseline.displacement.deltaX + incremental.displacement.deltaX).toFixed(2)),
+      deltaY: Number((baseline.displacement.deltaY + incremental.displacement.deltaY).toFixed(2)),
+      alpha: Number((baseline.displacement.alpha + incremental.displacement.alpha).toFixed(6)),
+    },
+    reactions: incremental.reactions.map((reaction, index) => {
+      const node = nodeById.get(reaction.pileNodeId);
+      const initial = node?.constructionRole === 'added' ? undefined : baselineByPile.get(reaction.pileNodeId);
+      return {
+        ...reaction,
+        index: index + 1,
+        axialForceP: Number(((initial?.axialForceP ?? 0) + reaction.axialForceP).toFixed(1)),
+        shearForceH: Number(((initial?.shearForceH ?? 0) + reaction.shearForceH).toFixed(1)),
+        bendingMomentM: Number(((initial?.bendingMomentM ?? 0) + reaction.bendingMomentM).toFixed(1)),
+        displacementDelta: Number(((initial?.displacementDelta ?? 0) + reaction.displacementDelta).toFixed(2)),
+        rotationAngleRad: Number(((initial?.rotationAngleRad ?? 0) + reaction.rotationAngleRad).toFixed(6)),
+      };
+    }),
+  };
+}
+
+function summarizeConstructionStage(
+  loadCase: LoadCase,
+  baselineLoadCase: LoadCase | undefined,
+  pileNodes: PileNode[],
+  reactions: CalculationResult['pileReactions'],
+): ConstructionStageResult | undefined {
+  if (!loadCase.constructionStage) return undefined;
+  const nodeById = new Map(pileNodes.map((node) => [node.id, node]));
+  const roles = loadCase.constructionStage === 'existing_only'
+    ? (['existing'] as const)
+    : (['existing', 'added'] as const);
+  const roleSummaries = roles.map((role) => {
+    const roleReactions = reactions.filter((reaction) =>
+      (nodeById.get(reaction.pileNodeId)?.constructionRole ?? 'existing') === role,
+    );
+    return {
+      role,
+      pileCount: roleReactions.length,
+      totalAxialForce: Number(roleReactions.reduce((sum, reaction) => sum + reaction.axialForceP, 0).toFixed(1)),
+      totalHorizontalForce: Number(roleReactions.reduce((sum, reaction) => sum + reaction.shearForceH, 0).toFixed(1)),
+      maxCompression: Number(Math.max(0, ...roleReactions.map((reaction) => reaction.axialForceP)).toFixed(1)),
+      maxTension: Number(Math.min(0, ...roleReactions.map((reaction) => reaction.axialForceP)).toFixed(1)),
+    };
+  });
+  return {
+    mode: loadCase.constructionStage,
+    baselineLoadCaseId: baselineLoadCase?.id,
+    baselineLoadCaseName: baselineLoadCase?.name,
+    incrementalVerticalForce: Number((loadCase.verticalForceV - (baselineLoadCase?.verticalForceV ?? 0)).toFixed(1)),
+    incrementalHorizontalForce: Number((loadCase.horizontalForceH - (baselineLoadCase?.horizontalForceH ?? 0)).toFixed(1)),
+    incrementalMoment: Number((loadCase.momentM - (baselineLoadCase?.momentM ?? 0)).toFixed(1)),
+    roleSummaries,
+    notes: loadCase.constructionStage === 'existing_only'
+      ? ['既設死荷重は既設杭のみで負担する']
+      : ['既設死荷重ケースとの差分を全杭で負担し、既設杭の反力・変位に既設死荷重分を加算する'],
+  };
+}
 
 /**
  * 杭基礎設計 全体一括計算エンジン
@@ -56,6 +124,7 @@ export function runFullDesignCalculation(
   const results: CalculationResult[] = [];
   const effectiveLayersByLoadCase: Record<string, typeof ground.layers> = {};
   const springsByLoadCase: Record<string, Record<string, ReturnType<typeof calculateSubgradeReactionAndSprings>>> = {};
+  const constructionBaselineById = new Map<string, { loadCase: LoadCase; solve: MatrixSolveResult }>();
 
   for (const loadCase of loadCases) {
     const seismicReduction: SeismicReductionLevel = loadCase.type === 'seismic_l1'
@@ -111,12 +180,48 @@ export function runFullDesignCalculation(
     springsByLoadCase[loadCase.id] = springsMap;
 
     // 杭基礎全体の変位法連立方程式求解
-    const solveRes = solvePileGroupDisplacement(
+    let baselineLoadCase: LoadCase | undefined;
+    let solveRes: MatrixSolveResult;
+    if (loadCase.constructionStage === 'existing_only') {
+      const existingPiles = pileNodes.filter((node) =>
+        !node.isOmitted && (node.constructionRole ?? 'existing') === 'existing',
+      );
+      if (existingPiles.length === 0) throw new Error('既設死荷重を負担する既設杭がありません');
+      solveRes = solvePileGroupDisplacement(existingPiles, pileSpecs, springsMap, footing, loadCase);
+      constructionBaselineById.set(loadCase.id, { loadCase, solve: solveRes });
+    } else if (loadCase.constructionStage === 'post_retrofit') {
+      const baseline = loadCase.baselineLoadCaseId
+        ? constructionBaselineById.get(loadCase.baselineLoadCaseId)
+        : undefined;
+      if (!baseline) throw new Error(`補強後ケース ${loadCase.name} の既設死荷重ケースを先に配置してください`);
+      baselineLoadCase = baseline.loadCase;
+      const incrementalLoad: LoadCase = {
+        ...loadCase,
+        id: `${loadCase.id}-increment`,
+        name: `${loadCase.name} 増分`,
+        verticalForceV: loadCase.verticalForceV - baseline.loadCase.verticalForceV,
+        horizontalForceH: loadCase.horizontalForceH - baseline.loadCase.horizontalForceH,
+        momentM: loadCase.momentM - baseline.loadCase.momentM,
+        includeFootingWeight: false,
+        constructionStage: undefined,
+        baselineLoadCaseId: undefined,
+      };
+      const incremental = solvePileGroupDisplacement(
+        pileNodes,
+        pileSpecs,
+        springsMap,
+        footing,
+        incrementalLoad,
+      );
+      solveRes = combineConstructionStageResults(baseline.solve, incremental, pileNodes);
+    } else {
+      solveRes = solvePileGroupDisplacement(pileNodes, pileSpecs, springsMap, footing, loadCase);
+    }
+    const constructionStage = summarizeConstructionStage(
+      loadCase,
+      baselineLoadCase,
       pileNodes,
-      pileSpecs,
-      springsMap,
-      footing,
-      loadCase
+      solveRes.reactions,
     );
 
     // 各杭の深度別プロファイル・断面照査・杭頭照査
@@ -229,14 +334,17 @@ export function runFullDesignCalculation(
       loadCaseName: loadCase.name,
       loadCaseType: loadCase.type,
       springMatrix: springsMap[defaultSpecId],
+      springMatricesBySpec: springsMap,
       footingDisplacement: solveRes.displacement,
       pileReactions: solveRes.reactions,
       pileDepthProfiles: pileProfiles,
       bearingCapacity: bearingBySpec[defaultSpecId],
+      bearingCapacitiesBySpec: bearingBySpec,
       sectionChecks,
       jointChecks,
       momentCurvatureChecks: [],
       footingCheck,
+      constructionStage,
       pileCapacityChecks,
       allowableBearingKn: governingCapacityCheck.allowableBearing,
       allowablePulloutKn: governingCapacityCheck.allowablePullout,
