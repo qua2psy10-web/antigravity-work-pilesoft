@@ -80,6 +80,8 @@ export function App() {
             ground={projectData.ground}
             onChangeGround={(ground) => setProjectData({ ...projectData, ground })}
             pileTipDepth={pileTipDepth}
+            pileSpecs={projectData.pileSpecs}
+            footing={projectData.footing}
           />
         )}
 

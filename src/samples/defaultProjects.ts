@@ -72,6 +72,7 @@ export const defaultProject: ProjectData = {
         internalFrictionAngle: 30,
         fc: 15.0,
         d50: 0.25,
+        plasticityIndex: 8.0,
         isLiquefiable: true,
       },
       {

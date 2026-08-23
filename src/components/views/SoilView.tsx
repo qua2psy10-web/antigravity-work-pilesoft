@@ -3,17 +3,23 @@ import { GroundCondition, SoilLayer, SoilType } from '../../types/soil';
 import { SoilBoringLogCanvas } from '../graphics/SoilBoringLogCanvas';
 import { calculateLiquefaction } from '../../engine/liquefaction';
 import { Plus, Trash2, ShieldAlert } from 'lucide-react';
+import { LiquefactionDetailPanel } from './LiquefactionDetailPanel';
+import { FootingDimension, PileSpecification } from '../../types/pile';
 
 interface SoilViewProps {
   ground: GroundCondition;
   onChangeGround: (ground: GroundCondition) => void;
   pileTipDepth?: number;
+  pileSpecs: { [id: string]: PileSpecification };
+  footing: FootingDimension;
 }
 
 export const SoilView: React.FC<SoilViewProps> = ({
   ground,
   onChangeGround,
   pileTipDepth = 19.5,
+  pileSpecs,
+  footing,
 }) => {
   const liqResults = calculateLiquefaction(
     ground.layers,
@@ -70,7 +76,7 @@ export const SoilView: React.FC<SoilViewProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 p-4">
       {/* 左側：土層・液状化パラメータ入力テーブル (7 cols) */}
-      <div className="lg:col-span-7 space-y-6">
+      <div className="min-w-0 space-y-6 lg:col-span-7">
         {/* 地盤共通設定カード */}
         <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm">
           <h3 className="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
@@ -275,12 +281,16 @@ export const SoilView: React.FC<SoilViewProps> = ({
       </div>
 
       {/* 右側：地盤柱状図グラフィック (5 cols) */}
-      <div className="lg:col-span-5 flex justify-center">
+      <div className="flex min-w-0 justify-center overflow-x-auto lg:col-span-5">
         <SoilBoringLogCanvas
           layers={ground.layers}
           groundWaterLevel={ground.groundWaterLevel}
           pileTipDepth={pileTipDepth}
         />
+      </div>
+
+      <div className="min-w-0 lg:col-span-12">
+        <LiquefactionDetailPanel ground={ground} pileSpecs={pileSpecs} footing={footing} onUpdateLayer={handleUpdateLayer} />
       </div>
     </div>
   );

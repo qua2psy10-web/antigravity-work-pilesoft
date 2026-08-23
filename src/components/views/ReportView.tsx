@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { ProjectData } from '../../samples/defaultProjects';
 import { CalculationResult, MomentCurvatureState, SectionStressCheckResult } from '../../types/calculation';
+import { calculateLiquefaction } from '../../engine/liquefaction';
+import { calculateBearingCapacity } from '../../engine/bearingCapacity';
 
 interface ReportViewProps {
   projectData: ProjectData;
@@ -134,6 +136,17 @@ export const ReportView: React.FC<ReportViewProps> = ({ projectData, results }) 
   const activePileNodes = pileNodes.filter((pile) => !pile.isOmitted);
   const pileNodeById = new Map(pileNodes.map((pile) => [pile.id, pile]));
   const constructionResults = results.filter((result) => result.constructionStage);
+  const liquefactionType1 = calculateLiquefaction(ground.layers, ground.groundWaterLevel, ground.seismicIntensityL1, ground.seismicIntensityL2Type1);
+  const liquefactionType2 = calculateLiquefaction(ground.layers, ground.groundWaterLevel, ground.seismicIntensityL1, ground.seismicIntensityL2Type2);
+  const liquefactionType2ByLayer = new Map(liquefactionType2.map((result) => [result.layerId, result]));
+  const effectiveLayersType1 = ground.layers.map((layer, index) => ({ ...layer, deLevel1: liquefactionType1[index].deLevel1, deLevel2: liquefactionType1[index].deLevel2 }));
+  const effectiveLayersType2 = ground.layers.map((layer, index) => ({ ...layer, deLevel1: liquefactionType2[index].deLevel1, deLevel2: liquefactionType2[index].deLevel2 }));
+  const liquefactionCapacityRows = Object.values(pileSpecs).map((pileSpec) => ({
+    pileSpec,
+    unreduced: calculateBearingCapacity(pileSpec, ground.layers, footing, 'none'),
+    type1: calculateBearingCapacity(pileSpec, effectiveLayersType1, footing, 'l2'),
+    type2: calculateBearingCapacity(pileSpec, effectiveLayersType2, footing, 'l2'),
+  }));
   const allCasesPass = results.length > 0 && results.every((result) => result.isStable);
   const standardLabel =
     project.standard === 'R01_DOUJI'
@@ -241,6 +254,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ projectData, results }) 
               <TableWrap><table className="w-full min-w-[620px] border-collapse text-center"><thead className="bg-slate-100"><tr><th className="p-1.5">No.</th><th className="p-1.5 text-left">層名</th><th className="p-1.5">土質</th><th className="p-1.5">深度 GL-m</th><th className="p-1.5">N値</th><th className="p-1.5">γ</th><th className="p-1.5">液状化</th></tr></thead><tbody>
                 {ground.layers.map((layer, index) => <tr key={layer.id} className="border-t border-slate-200"><td className="p-1.5">{index + 1}</td><td className="p-1.5 text-left">{layer.name}</td><td className="p-1.5">{soilTypeLabel[layer.soilType]}</td><td className="p-1.5">{fmt(layer.depthTop, 1)} - {fmt(layer.depthBottom, 1)}</td><td className="p-1.5">{fmt(layer.nValue, 0)}</td><td className="p-1.5">{fmt(layer.unitWeight, 1)}</td><td className="p-1.5">{layer.isLiquefiable ? '対象' : '対象外'}</td></tr>)}
               </tbody></table></TableWrap>
+              <h3 className="font-black">1.2.1 液状化詳細照査（FL法・簡易）</h3>
+              <TableWrap><table className="w-full min-w-[1120px] border-collapse text-center"><thead className="bg-slate-100"><tr><th className="p-1.5">No.</th><th className="text-left">層名</th><th>z</th><th>Fc / D50 / Ip</th><th>σv</th><th>σv&apos;</th><th>N1</th><th>R</th><th>L1 / FL1 / DE1</th><th>L2-I / FL / DE</th><th>L2-II / FL / DE</th><th>適用判定</th></tr></thead><tbody>{ground.layers.map((layer, index) => { const type1 = liquefactionType1[index]; const type2 = liquefactionType2ByLayer.get(layer.id) ?? type1; const candidate = type1.applicability === 'candidate'; return <tr key={`liq-${layer.id}`} className="border-t border-slate-200"><td className="p-1.5">{index + 1}</td><td className="text-left font-bold">{layer.name}</td><td>{fmt(type1.midDepth, 1)}</td><td>{fmt(layer.fc)} / {fmt(layer.d50, 2)} / {fmt(layer.plasticityIndex)}</td><td>{fmt(type1.totalOverburden, 2)}</td><td>{fmt(type1.effectiveOverburden, 2)}</td><td>{candidate ? fmt(type1.normalizedNValue, 2) : '-'}</td><td>{candidate ? fmt(type1.resistanceRatioR, 3) : '-'}</td><td>{candidate ? `${fmt(type1.stressRatioL1, 3)} / ${fmt(type1.flLevel1, 2)} / ${fmt(type1.deLevel1, 3)}` : '-'}</td><td>{candidate ? `${fmt(type1.stressRatioL2, 3)} / ${fmt(type1.flLevel2, 2)} / ${fmt(type1.deLevel2, 3)}` : '-'}</td><td>{candidate ? `${fmt(type2.stressRatioL2, 3)} / ${fmt(type2.flLevel2, 2)} / ${fmt(type2.deLevel2, 3)}` : '-'}</td><td>{type1.applicabilityReason}</td></tr>; })}</tbody></table></TableWrap>
+              <div className="border-l-4 border-amber-500 bg-amber-50 p-3 text-amber-950"><div className="font-black">液状化式の適用範囲</div><p className="mt-1">N1=170N/(σv&apos;+70)、RはN1とFcによる簡易式、L=kh・(σv/σv&apos;)・rdを使用する。D50は入力・出力するが簡易R式には未使用であり、正式設計では粒度条件、補正N値、R-L曲線およびDE区分を適用基準と照合する。</p></div>
               <h3 className="font-black">1.3 作用力</h3>
               <TableWrap><table className="w-full min-w-[760px] border-collapse text-center"><thead className="bg-slate-100"><tr><th className="p-1.5 text-left">荷重ケース</th><th className="p-1.5">施工段階</th><th className="p-1.5">V (kN)</th><th className="p-1.5">H (kN)</th><th className="p-1.5">M (kN·m)</th><th className="p-1.5">押込み n</th><th className="p-1.5">引抜き n</th></tr></thead><tbody>
                 {loadCases.map((loadCase) => <tr key={loadCase.id} className="border-t border-slate-200"><td className="p-1.5 text-left font-bold">{loadCase.name}</td><td className="p-1.5">{loadCase.constructionStage === 'existing_only' ? '既設杭のみ' : loadCase.constructionStage === 'post_retrofit' ? '基準差分を全杭' : '一括載荷'}</td><td className="p-1.5">{fmt(loadCase.verticalForceV)}</td><td className="p-1.5">{fmt(loadCase.horizontalForceH)}</td><td className="p-1.5">{fmt(loadCase.momentM)}</td><td className="p-1.5">{fmt(loadCase.safetyFactorBearing, 2)}</td><td className="p-1.5">{fmt(loadCase.safetyFactorPullout, 2)}</td></tr>)}
@@ -271,6 +287,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ projectData, results }) 
             <ReportSection id="report-preliminary" number={5} title="予備計算" subtitle="支持力、引抜き抵抗、地盤反力係数および杭軸方向バネの算定値">
               <div className="grid gap-3 sm:grid-cols-2"><div className="border border-slate-300 p-3"><h3 className="font-black">5.1 支持力算定式</h3><div className="mt-2 space-y-1 font-serif text-[11px]"><p>Qp = qd × Ap</p><p>Qs = U × Σ(fi × Li)</p><p>Ru = Qp + Qs</p><p>Ra = Ru / n</p><p>Rpa = Pu / n + W</p></div><p className="mt-2 text-[9px] text-slate-600">引抜き抵抗は地盤抵抗に安全率を適用後、杭自重を加算する。</p></div><TableWrap><table className="w-full border-collapse"><tbody><tr className="border-b border-slate-200"><th className="bg-slate-100 p-1.5 text-left">qd</th><td className="p-1.5">{fmt(normalCapacity?.qd)} kN/m²</td></tr><tr className="border-b border-slate-200"><th className="bg-slate-100 p-1.5 text-left">Ap</th><td className="p-1.5">{fmt(normalCapacity?.ap, 3)} m²</td></tr><tr className="border-b border-slate-200"><th className="bg-slate-100 p-1.5 text-left">Qp</th><td className="p-1.5">{fmt(normalCapacity?.qp)} kN</td></tr><tr className="border-b border-slate-200"><th className="bg-slate-100 p-1.5 text-left">Qs</th><td className="p-1.5">{fmt(normalCapacity?.qs)} kN</td></tr><tr><th className="bg-slate-100 p-1.5 text-left">杭自重 W</th><td className="p-1.5">{fmt(normalCapacity?.pileWeightWp)} kN</td></tr></tbody></table></TableWrap></div>
               <TableWrap><table className="w-full min-w-[620px] border-collapse text-center"><thead className="bg-slate-100"><tr><th className="p-1.5">区分</th><th className="p-1.5">Ru</th><th className="p-1.5">Ra</th><th className="p-1.5">Rpa</th><th className="p-1.5">Kv</th></tr></thead><tbody><tr className="border-t border-slate-200"><th className="p-1.5 text-left">常時</th><td>{fmt(normalCapacity?.ru)}</td><td>{fmt(normalCapacity?.raNormal)}</td><td>{fmt(normalCapacity?.rpaNormal)}</td><td>{fmt(normalCapacity?.kv, 0)}</td></tr><tr className="border-t border-slate-200"><th className="p-1.5 text-left">L1地震時</th><td>{fmt(seismicCapacity?.ru)}</td><td>{fmt(seismicCapacity?.raSeismic)}</td><td>{fmt(seismicCapacity?.rpaSeismic)}</td><td>{fmt(seismicCapacity?.kv, 0)}</td></tr></tbody></table></TableWrap>
+              <h3 className="font-black">5.2 液状化による周面摩擦・支持力低減</h3>
+              <TableWrap><table className="w-full min-w-[780px] border-collapse text-center"><thead className="bg-slate-100"><tr><th className="p-1.5 text-left">杭仕様</th><th>液状化無視 Qs / Ru</th><th>L2 Type I Qs / Ru</th><th>L2 Type II Qs / Ru</th><th>Type II Ru比</th></tr></thead><tbody>{liquefactionCapacityRows.map(({ pileSpec, unreduced, type1, type2 }) => <tr key={`liq-cap-${pileSpec.id}`} className="border-t border-slate-200"><td className="p-1.5 text-left font-mono font-bold">{pileSpec.id}</td><td>{fmt(unreduced.qs)} / {fmt(unreduced.ru)}</td><td>{fmt(type1.qs)} / {fmt(type1.ru)}</td><td>{fmt(type2.qs)} / {fmt(type2.ru)}</td><td>{fmt(type2.ru / Math.max(1, unreduced.ru), 3)}</td></tr>)}</tbody></table></TableWrap>
+              <p className="text-[9px] text-slate-600">参考計算例と同様に、液状化考慮時は周面摩擦項を UΣ(Li・fi・DEi) として比較する。先端支持力は本比較では低減しない。</p>
             </ReportSection>
 
             <ReportSection id="report-joint" number={6} title="杭頭結合計算" subtitle="杭頭とフーチング結合部の簡易応力度照査">

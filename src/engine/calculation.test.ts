@@ -6,6 +6,7 @@ import { checkPileSectionStress } from './sectionCheck';
 import { buildMomentCurvatureEnvelope } from './momentCurvature';
 import { calculatePileMaterialVolume, calculateScPileWeight } from './pileSection';
 import { footingThicknessAt } from './footingCheck';
+import { calculateLiquefaction, liquefactionReductionFactor } from './liquefaction';
 import { defaultProject, mixedPileRetrofitSampleProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, twoColumnFootingSampleProject } from '../samples/defaultProjects';
 
 describe('杭基礎計算の安全側ガード', () => {
@@ -75,6 +76,65 @@ describe('杭基礎計算の安全側ガード', () => {
     );
 
     expect(type1.bearingCapacity.qs).not.toBe(type2.bearingCapacity.qs);
+  });
+
+  it('液状化詳細照査は層中央の全上載圧と有効上載圧を水位境界で積分する', () => {
+    const project = structuredClone(defaultProject);
+    const result = calculateLiquefaction(
+      project.ground.layers,
+      project.ground.groundWaterLevel,
+      project.ground.seismicIntensityL1,
+      project.ground.seismicIntensityL2Type1,
+    ).find((item) => item.layerId === 'layer-3')!;
+
+    expect(result.applicability).toBe('candidate');
+    expect(result.midDepth).toBe(11.5);
+    expect(result.totalOverburden).toBeCloseTo(196.5, 2);
+    expect(result.effectiveOverburden).toBeCloseTo(103.4, 2);
+    expect(result.normalizedNValue).toBeCloseTo(11.76, 2);
+    expect(result.resistanceRatioR).toBeGreaterThan(0);
+    expect(result.stressRatioL2).toBeGreaterThan(result.stressRatioL1);
+    expect(result.flLevel2).toBeLessThan(result.flLevel1);
+  });
+
+  it('L2 Type IIはType IよりFLが小さく、Rと上載圧は共通になる', () => {
+    const project = structuredClone(defaultProject);
+    const type1 = calculateLiquefaction(project.ground.layers, 2, 0.2, 0.8)[2];
+    const type2 = calculateLiquefaction(project.ground.layers, 2, 0.2, 1.6)[2];
+
+    expect(type2.flLevel2).toBeLessThan(type1.flLevel2);
+    expect(type2.stressRatioL2).toBeCloseTo(type1.stressRatioL2 * 2, 3);
+    expect(type2.resistanceRatioR).toBe(type1.resistanceRatioR);
+    expect(type2.effectiveOverburden).toBe(type1.effectiveOverburden);
+  });
+
+  it('細粒分35%超はIp 15未満の場合だけ液状化判定対象に残す', () => {
+    const project = structuredClone(defaultProject);
+    const layer = project.ground.layers[2];
+    layer.fc = 40;
+    layer.plasticityIndex = 20;
+    const excluded = calculateLiquefaction(project.ground.layers, 2, 0.2, 0.8)[2];
+    layer.plasticityIndex = 10;
+    const included = calculateLiquefaction(project.ground.layers, 2, 0.2, 0.8)[2];
+
+    expect(excluded.applicability).toBe('fine_content');
+    expect(excluded.applicabilityReason).toContain('Fc>35%');
+    expect(included.applicability).toBe('candidate');
+  });
+
+  it('DE手動指定を自動区分より優先し、指定有無を結果へ記録する', () => {
+    const project = structuredClone(defaultProject);
+    project.ground.layers[2].deLevel1 = 0.5;
+    project.ground.layers[2].deLevel2 = 0.25;
+    const result = calculateLiquefaction(project.ground.layers, 2, 0.2, 0.8)[2];
+
+    expect(result.deLevel1).toBe(0.5);
+    expect(result.deLevel2).toBe(0.25);
+    expect(result.isManualDeLevel1).toBe(true);
+    expect(result.isManualDeLevel2).toBe(true);
+    expect(liquefactionReductionFactor(0.5, 5)).toBe(0);
+    expect(liquefactionReductionFactor(0.5, 15)).toBeCloseTo(1 / 3, 6);
+    expect(liquefactionReductionFactor(1, 5)).toBe(1);
   });
 
   it('RC杭の引抜き軸力を圧縮として扱わない', () => {
