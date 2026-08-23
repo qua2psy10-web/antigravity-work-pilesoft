@@ -35,6 +35,9 @@ export interface PileSectionSegment {
   wallThickness: number;     // 鋼管肉厚 t (mm)
   corrosionAllowance?: number; // 外側腐食代 (mm)
   steelYieldStrength?: number;  // 区間ごとの降伏強度 σy (N/mm²)
+  pcSteelArea?: number;         // PHC杭のPC鋼材量 Ap (cm²)
+  pcSteelRadius?: number;       // PHC杭のPC鋼材配置半径 rp (mm)
+  concreteInfilled?: boolean;   // 杭中空部の中詰めコンクリート有無
 }
 
 export interface PileSpecification {
@@ -51,6 +54,15 @@ export interface PileSpecification {
   momentOfInertiaI: number; // 断面二次モーメント I (m⁴)
   crossSectionAreaA: number;// 断面積 A (m²)
   concreteStrengthFck?: number; // 設計基準強度 σck (N/mm², 例: 24, 30)
+  phcClass?: 'A' | 'B' | 'C';   // PHC杭種別
+  phcWallThickness?: number;    // PHC杭厚さ t (mm)
+  effectivePrestress?: number;  // 有効プレストレス σce (N/mm²)
+  pcSteelArea?: number;         // PC鋼材量 Ap (cm²)
+  pcSteelRadius?: number;       // PC鋼材配置半径 rp (mm)
+  pcSteelYieldStrength?: number; // PC鋼材降伏強度 σpy (N/mm²)
+  pcSteelUltimateStrength?: number; // PC鋼材引張強度 σpu (N/mm²)
+  pcSteelModulusE?: number;     // PC鋼材ヤング係数 Ep (N/mm²)
+  infillConcreteLength?: number; // 杭頭からの中詰めコンクリート長 (m)
   rebarType?: string;       // 主鉄筋種類 (SD345, SD390, SD490)
   rebarDiameter?: number;   // 主鉄筋径 D (mm, 例: 25, 29, 32)
   rebarCount?: number;      // 主鉄筋本数

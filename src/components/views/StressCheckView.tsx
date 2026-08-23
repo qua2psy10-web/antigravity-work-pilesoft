@@ -22,6 +22,14 @@ export const StressCheckView: React.FC<StressCheckViewProps> = ({
 
   const currentResult = results[selectedCaseIndex] || results[0];
   const spec = Object.values(pileSpecs)[0];
+  const isConcretePile = spec.pileType === 'cast_in_place_rc' || spec.pileType === 'phc' || spec.pileType === 'sc';
+  const sectionLabel = spec.pileType === 'cast_in_place_rc'
+    ? '場所打ちRC杭断面'
+    : spec.pileType === 'phc'
+      ? 'PHC杭中空断面'
+      : spec.pileType === 'sc'
+        ? 'SC杭合成断面'
+        : '鋼管杭断面';
 
   return (
     <div className="p-4 space-y-6">
@@ -69,7 +77,7 @@ export const StressCheckView: React.FC<StressCheckViewProps> = ({
             杭体 断面応力度照査 (許容応力度法 - 道示IV)
           </h3>
           <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold">
-            {spec.pileType === 'cast_in_place_rc' ? '場所打ちRC杭断面' : '鋼管杭断面'}
+            {sectionLabel}
           </span>
         </div>
 
@@ -81,10 +89,10 @@ export const StressCheckView: React.FC<StressCheckViewProps> = ({
                 <th className="py-2.5 px-2">Mmax (kN·m)</th>
                 <th className="py-2.5 px-2">深度 z (m)</th>
                 <th className="py-2.5 px-2">軸力 N (kN)</th>
-                {spec.pileType === 'cast_in_place_rc' ? (
+                {isConcretePile ? (
                   <>
                     <th className="py-2.5 px-2">曲げ圧縮 σc (N/mm²)</th>
-                    <th className="py-2.5 px-2">鉄筋引張 σs (N/mm²)</th>
+                    <th className="py-2.5 px-2">{spec.pileType === 'phc' ? '引張縁 σt' : '鉄筋引張 σs'} (N/mm²)</th>
                     <th className="py-2.5 px-2">せん断 τ (N/mm²)</th>
                   </>
                 ) : (
@@ -103,7 +111,7 @@ export const StressCheckView: React.FC<StressCheckViewProps> = ({
                   <td className="py-2.5 px-2 text-slate-900 font-bold">{check.maxMomentM.toFixed(1)}</td>
                   <td className="py-2.5 px-2 text-slate-600">{check.maxMomentDepthZ.toFixed(2)}</td>
                   <td className="py-2.5 px-2 text-amber-700 font-bold">{check.axialForceN.toFixed(1)}</td>
-                  {spec.pileType === 'cast_in_place_rc' ? (
+                  {isConcretePile ? (
                     <>
                       <td className="py-2.5 px-2">
                         <span className={check.compressiveStressC! > check.allowableCompressiveStressC! ? 'text-red-600 font-bold' : 'text-slate-800'}>
