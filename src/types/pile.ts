@@ -109,6 +109,13 @@ export interface FootingDimension {
   unitWeightConcrete: number; // 単位体積重量 (kN/m³, 通常 24.5)
   columnLengthX?: number; // 橋脚柱・躯体幅 X方向 (m)
   columnLengthY?: number; // 橋脚柱・躯体幅 Y方向 (m)
+  edgeThickness?: number; // テーパー底版の端部厚 (m)。未指定時は等厚
+  edgeThicknessX?: number; // X方向端部厚 (m)
+  edgeThicknessY?: number; // Y方向端部厚 (m)
+  columnCountX?: number; // X方向の柱本数
+  columnCountY?: number; // Y方向の柱本数
+  columnSpacingX?: number; // X方向の柱中心間隔 (m)
+  columnSpacingY?: number; // Y方向の柱中心間隔 (m)
   rebarYieldStrength?: number; // 底版主鉄筋の降伏強度 (N/mm²)
   topRebarDiameterX?: number; // X方向上側主鉄筋径 (mm)
   topRebarSpacingX?: number; // X方向上側主鉄筋ピッチ (mm)

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { defaultProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, ProjectData } from './samples/defaultProjects';
+import { defaultProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, twoColumnFootingSampleProject, ProjectData } from './samples/defaultProjects';
 import { runFullDesignCalculation } from './engine';
 import { CalculationResult } from './types/calculation';
 import { Navbar } from './components/layout/Navbar';
@@ -41,7 +41,7 @@ export function App() {
     }
   };
 
-  const handleResetToSample = (type: 'rc' | 'steel' | 'phc' | 'sc' | 'sc_phc') => {
+  const handleResetToSample = (type: 'rc' | 'steel' | 'phc' | 'sc' | 'sc_phc' | 'footing') => {
     if (type === 'rc') {
       setProjectData(defaultProject);
     } else if (type === 'phc') {
@@ -50,8 +50,10 @@ export function App() {
       setProjectData(steelPileSampleProject);
     } else if (type === 'sc') {
       setProjectData(scPileSampleProject);
-    } else {
+    } else if (type === 'sc_phc') {
       setProjectData(scPhcSampleProject);
+    } else {
+      setProjectData(twoColumnFootingSampleProject);
     }
   };
 

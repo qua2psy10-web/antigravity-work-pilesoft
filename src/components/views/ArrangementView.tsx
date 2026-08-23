@@ -138,6 +138,14 @@ export const ArrangementView: React.FC<ArrangementViewProps> = ({
 
           <div className="mt-5 border-t border-slate-200 pt-4">
             <h4 className="mb-3 text-sm font-black text-slate-800">底版詳細照査条件</h4>
+            <div className="mb-3 grid grid-cols-2 gap-3 rounded-lg border border-cyan-200 bg-cyan-50 p-3 text-sm sm:grid-cols-6">
+              <FootingNumberField label="X方向 端部厚 (m)" value={footing.edgeThicknessX ?? footing.edgeThickness ?? footing.thickness} step={0.1} onChange={(value) => onChangeFooting({ ...footing, edgeThicknessX: value })} />
+              <FootingNumberField label="Y方向 端部厚 (m)" value={footing.edgeThicknessY ?? footing.edgeThickness ?? footing.thickness} step={0.1} onChange={(value) => onChangeFooting({ ...footing, edgeThicknessY: value })} />
+              <FootingNumberField label="X方向 柱本数" value={footing.columnCountX ?? 1} step={1} onChange={(value) => onChangeFooting({ ...footing, columnCountX: Math.max(1, Math.round(value)) })} />
+              <FootingNumberField label="X方向 柱間隔 (m)" value={footing.columnSpacingX ?? 4} step={0.1} onChange={(value) => onChangeFooting({ ...footing, columnSpacingX: value })} />
+              <FootingNumberField label="Y方向 柱本数" value={footing.columnCountY ?? 1} step={1} onChange={(value) => onChangeFooting({ ...footing, columnCountY: Math.max(1, Math.round(value)) })} />
+              <FootingNumberField label="Y方向 柱間隔 (m)" value={footing.columnSpacingY ?? 4} step={0.1} onChange={(value) => onChangeFooting({ ...footing, columnSpacingY: value })} />
+            </div>
             <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
               <FootingNumberField label="柱幅 X (m)" value={footing.columnLengthX ?? 2} step={0.1} onChange={(value) => onChangeFooting({ ...footing, columnLengthX: value })} />
               <FootingNumberField label="柱幅 Y (m)" value={footing.columnLengthY ?? 2} step={0.1} onChange={(value) => onChangeFooting({ ...footing, columnLengthY: value })} />

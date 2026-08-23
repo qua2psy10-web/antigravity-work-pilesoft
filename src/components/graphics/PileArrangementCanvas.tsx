@@ -92,6 +92,25 @@ export const PileArrangementCanvas: React.FC<PileArrangementCanvasProps> = ({
       ctx.textAlign = 'left';
       ctx.fillText(`Ly = ${footing.lengthY.toFixed(2)}m`, fx + fw + 8, cy);
 
+      // 橋脚柱位置（複数柱・柱間隔を反映）
+      const columnCountX = Math.max(1, Math.round(footing.columnCountX ?? 1));
+      const columnCountY = Math.max(1, Math.round(footing.columnCountY ?? 1));
+      const columnSpacingX = columnCountX > 1 ? (footing.columnSpacingX ?? 4) : 0;
+      const columnSpacingY = columnCountY > 1 ? (footing.columnSpacingY ?? 4) : 0;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.5;
+      for (let columnY = 0; columnY < columnCountY; columnY += 1) {
+        for (let columnX = 0; columnX < columnCountX; columnX += 1) {
+          const centerX = cx + (columnX - (columnCountX - 1) / 2) * columnSpacingX * scale;
+          const centerY = cy + (columnY - (columnCountY - 1) / 2) * columnSpacingY * scale;
+          const columnWidth = (footing.columnLengthX ?? 2) * scale;
+          const columnHeight = (footing.columnLengthY ?? 2) * scale;
+          ctx.fillRect(centerX - columnWidth / 2, centerY - columnHeight / 2, columnWidth, columnHeight);
+          ctx.strokeRect(centerX - columnWidth / 2, centerY - columnHeight / 2, columnWidth, columnHeight);
+        }
+      }
+
       // 各杭の描画 (円形)
       pileNodes.forEach((pile, index) => {
         if (pile.isOmitted) return;
@@ -159,16 +178,41 @@ export const PileArrangementCanvas: React.FC<PileArrangementCanvasProps> = ({
       const ftW = footing.lengthX * scaleX;
       const ftX = cx - ftW / 2;
 
+      const edgeThickness = Math.min(footing.thickness, footing.edgeThicknessX ?? footing.edgeThickness ?? footing.thickness);
+      const edgeThicknessY = Math.min(footing.thickness, footing.edgeThicknessY ?? footing.edgeThickness ?? footing.thickness);
+      const edgeTopY = ftBottomY - edgeThickness * scaleY;
+      const columnCountX = Math.max(1, Math.round(footing.columnCountX ?? 1));
+      const columnSpacingX = columnCountX > 1 ? (footing.columnSpacingX ?? 4) : 0;
+      const exteriorHalfSpan = (columnCountX - 1) * columnSpacingX / 2 + (footing.columnLengthX ?? 2) / 2;
+      const leftFaceX = cx - exteriorHalfSpan * scaleX;
+      const rightFaceX = cx + exteriorHalfSpan * scaleX;
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(ftX, ftTopY, ftW, ftBottomY - ftTopY);
+      ctx.beginPath();
+      ctx.moveTo(ftX, ftBottomY);
+      ctx.lineTo(ftX, edgeTopY);
+      ctx.lineTo(leftFaceX, ftTopY);
+      ctx.lineTo(rightFaceX, ftTopY);
+      ctx.lineTo(ftX + ftW, edgeTopY);
+      ctx.lineTo(ftX + ftW, ftBottomY);
+      ctx.closePath();
+      ctx.fill();
       ctx.strokeStyle = '#2563eb';
       ctx.lineWidth = 2;
-      ctx.strokeRect(ftX, ftTopY, ftW, ftBottomY - ftTopY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = '#475569';
+      for (let columnIndex = 0; columnIndex < columnCountX; columnIndex += 1) {
+        const columnCenter = cx + (columnIndex - (columnCountX - 1) / 2) * columnSpacingX * scaleX;
+        const columnWidth = (footing.columnLengthX ?? 2) * scaleX;
+        ctx.fillRect(columnCenter - columnWidth / 2, ftTopY - 55, columnWidth, 55);
+        ctx.strokeRect(columnCenter - columnWidth / 2, ftTopY - 55, columnWidth, 55);
+      }
 
       ctx.fillStyle = '#1e293b';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`フーチング Df=${footing.thickness}m`, cx, (ftTopY + ftBottomY) / 2 + 4);
+      ctx.fillText(`フーチング X方向 Df=${edgeThickness.toFixed(2)}～${footing.thickness.toFixed(2)}m / Y端部=${edgeThicknessY.toFixed(2)}m`, cx, (ftTopY + ftBottomY) / 2 + 4);
 
       // 各杭の立面描画
       const uniqueX = Array.from(new Set(pileNodes.map((p) => p.x)));
