@@ -3,6 +3,8 @@ import { LoadCase } from '../types/load';
 import { SectionStressCheckResult } from '../types/calculation';
 import { resolvePileSectionAtDepth } from './pileSection';
 
+const roundStress = (value: number) => Number(value.toFixed(2));
+
 /**
  * 杭体の断面応力度照査 (RC杭・鋼管杭)
  * 道路橋示方書・同解説 IV 下部構造編 準拠
@@ -18,7 +20,8 @@ export function checkPileSectionStress(
   maxShearForceS: number
 ): SectionStressCheckResult {
   const stressFactor = loadCase.allowableStressFactor; // 許容応力度割増係数 (常時1.0, 地震時1.50)
-  const sectionSpec = resolvePileSectionAtDepth(spec, maxMomentDepthZ).spec;
+  const resolvedSection = resolvePileSectionAtDepth(spec, maxMomentDepthZ);
+  const sectionSpec = resolvedSection.spec;
   const D = sectionSpec.diameter; // m
   const A = sectionSpec.crossSectionAreaA; // m²
   const I = sectionSpec.momentOfInertiaI;   // m⁴
@@ -30,7 +33,63 @@ export function checkPileSectionStress(
   const notes: string[] = [];
   let isPass = true;
 
-  if (sectionSpec.pileType === 'cast_in_place_rc' || sectionSpec.pileType === 'phc' || sectionSpec.pileType === 'sc') {
+  if (sectionSpec.pileType === 'sc') {
+    // SC杭はコンクリートを基準とした換算断面でひずみを求め、鋼管応力度をn倍する。
+    const modulusRatio = sectionSpec.steelModulusRatio ?? 6;
+    const allowableSigCa = (sectionSpec.allowableCompressiveStress ?? (sectionSpec.concreteStrengthFck ?? 80) / 3) * stressFactor;
+    const allowableSteel = (sectionSpec.allowableSteelStress ?? (sectionSpec.steelYieldStrength === 315 ? 185 : 140)) * stressFactor;
+    const allowableTau = (sectionSpec.allowableShearStress ?? 1.7) * stressFactor;
+    const N_N = axialForceN * 1000;
+    const M_Nmm = Math.abs(maxMomentM) * 1e6;
+    const S_N = Math.abs(maxShearForceS) * 1000;
+    const A_mm2 = A * 1e6;
+    const Z_mm3 = Z * 1e9;
+    const axialStress = N_N / A_mm2;
+    const bendingStress = M_Nmm / Z_mm3;
+    const concreteStress = Math.max(0, axialStress + bendingStress);
+    const steelStress = modulusRatio * Math.max(
+      Math.abs(axialStress + bendingStress),
+      Math.abs(axialStress - bendingStress),
+    );
+    const concreteAreaMm2 = Math.max(1, (resolvedSection.concreteArea ?? A) * 1e6);
+    const shearStress = 4 * S_N / (3 * concreteAreaMm2);
+    const sigC = roundStress(concreteStress);
+    const sigS = roundStress(steelStress);
+    const tau = roundStress(shearStress);
+    if (sigC > allowableSigCa) {
+      isPass = false;
+      notes.push(`SCコンクリート圧縮応力度が許容値を超過 (σc=${sigC} > σca=${allowableSigCa.toFixed(1)} N/mm²)`);
+    }
+    if (sigS > allowableSteel) {
+      isPass = false;
+      notes.push(`SC外殻鋼管応力度が許容値を超過 (σs=${sigS} > σsa=${allowableSteel.toFixed(1)} N/mm²)`);
+    }
+    if (tau > allowableTau) {
+      isPass = false;
+      notes.push(`SCコンクリートせん断応力度が許容値を超過 (τ=${tau} > τa=${allowableTau.toFixed(2)} N/mm²)`);
+    }
+    if (isPass) notes.push('SC合成断面のコンクリート・外殻鋼管許容応力度を満足しています (OK)');
+    notes.push(`照査断面 z=${maxMomentDepthZ.toFixed(2)}m、鋼管t=${(sectionSpec.wallThickness ?? 0).toFixed(1)}mm、換算係数n=${modulusRatio.toFixed(1)}`);
+    return {
+      loadCaseId: loadCase.id,
+      loadCaseName: loadCase.name,
+      pileNodeId,
+      maxMomentM,
+      maxMomentDepthZ,
+      axialForceN,
+      maxShearForceS,
+      compressiveStressC: sigC,
+      allowableCompressiveStressC: roundStress(allowableSigCa),
+      steelStressSigma: sigS,
+      allowableSteelStressSigma: roundStress(allowableSteel),
+      shearStressTau: tau,
+      allowableShearStressTau: roundStress(allowableTau),
+      isPass,
+      notes,
+    };
+  }
+
+  if (sectionSpec.pileType === 'cast_in_place_rc' || sectionSpec.pileType === 'phc') {
     // === 場所打ちRC杭 / 既製コンクリート杭の照査 ===
     const fck = sectionSpec.concreteStrengthFck || 24.0; // N/mm²
     

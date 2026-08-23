@@ -5,6 +5,7 @@ export type PileType =
   | 'steel_pipe'        // 鋼管杭
   | 'phc'               // PHC杭 (高強度プレストレストコンクリート杭)
   | 'sc'                // SC杭 (外殻鋼管付きコンクリート杭)
+  | 'sc_phc'            // SC杭＋PHC杭の複合杭
   | 'steel_soil_cement' // 鋼管ソイルセメント杭
   | 'h_beam'            // H形鋼杭
   | 'rotary_steel';     // 回転杭工法
@@ -38,6 +39,13 @@ export interface PileSectionSegment {
   pcSteelArea?: number;         // PHC杭のPC鋼材量 Ap (cm²)
   pcSteelRadius?: number;       // PHC杭のPC鋼材配置半径 rp (mm)
   concreteInfilled?: boolean;   // 杭中空部の中詰めコンクリート有無
+  sectionPileType?: 'sc' | 'phc'; // 複合杭における区間杭種
+  concreteWallThickness?: number; // SC/PHCコンクリート厚 (mm)
+  effectivePrestress?: number;  // PHC区間の有効プレストレス σce (N/mm²)
+  phcClass?: 'A' | 'B' | 'C';   // PHC区間の種別
+  pcSteelYieldStrength?: number; // 区間PC鋼材降伏強度 (N/mm²)
+  pcSteelUltimateStrength?: number; // 区間PC鋼材引張強度 (N/mm²)
+  modulusE?: number;             // 区間ヤング係数 E (kN/m²)
 }
 
 export interface PileSpecification {
@@ -63,6 +71,8 @@ export interface PileSpecification {
   pcSteelUltimateStrength?: number; // PC鋼材引張強度 σpu (N/mm²)
   pcSteelModulusE?: number;     // PC鋼材ヤング係数 Ep (N/mm²)
   infillConcreteLength?: number; // 杭頭からの中詰めコンクリート長 (m)
+  scConcreteWallThickness?: number; // SC杭コンクリート厚 (mm)
+  steelModulusRatio?: number;    // SC杭の鋼材/コンクリートヤング係数比 n
   rebarType?: string;       // 主鉄筋種類 (SD345, SD390, SD490)
   rebarDiameter?: number;   // 主鉄筋径 D (mm, 例: 25, 29, 32)
   rebarCount?: number;      // 主鉄筋本数
@@ -72,6 +82,8 @@ export interface PileSpecification {
   allowableCompressiveStress?: number; // 許容圧縮応力度 (N/mm²)
   allowableTensileStress?: number;     // 許容引張鉄筋応力度 (N/mm²)
   allowableShearStress?: number;       // 許容せん断応力度 (N/mm²)
+  allowableSteelStress?: number;       // SC外殻鋼管の許容応力度 (N/mm²)
+  allowableSteelShearStress?: number;  // SC外殻鋼管の許容せん断応力度 (N/mm²)
   steelYieldStrength?: number;         // 鋼管の降伏強度 σy (N/mm², 例: SKK400=235, SKK490=315)
   sectionSegments?: PileSectionSegment[]; // 杭頭からの鋼管板厚・材質区分
 }

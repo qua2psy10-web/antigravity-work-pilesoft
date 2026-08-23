@@ -22,13 +22,14 @@ export const StressCheckView: React.FC<StressCheckViewProps> = ({
 
   const currentResult = results[selectedCaseIndex] || results[0];
   const spec = Object.values(pileSpecs)[0];
-  const isConcretePile = spec.pileType === 'cast_in_place_rc' || spec.pileType === 'phc' || spec.pileType === 'sc';
+  const isScPile = spec.pileType === 'sc' || spec.pileType === 'sc_phc';
+  const isConcretePile = spec.pileType === 'cast_in_place_rc' || spec.pileType === 'phc';
   const sectionLabel = spec.pileType === 'cast_in_place_rc'
     ? '場所打ちRC杭断面'
     : spec.pileType === 'phc'
       ? 'PHC杭中空断面'
-      : spec.pileType === 'sc'
-        ? 'SC杭合成断面'
+      : isScPile
+        ? (spec.pileType === 'sc_phc' ? 'SC＋PHC深度別断面' : 'SC杭合成断面')
         : '鋼管杭断面';
 
   return (
@@ -95,6 +96,8 @@ export const StressCheckView: React.FC<StressCheckViewProps> = ({
                     <th className="py-2.5 px-2">{spec.pileType === 'phc' ? '引張縁 σt' : '鉄筋引張 σs'} (N/mm²)</th>
                     <th className="py-2.5 px-2">せん断 τ (N/mm²)</th>
                   </>
+                ) : isScPile ? (
+                  <><th className="py-2.5 px-2">コンクリート σc</th><th className="py-2.5 px-2">鋼管 σs / PHC引張 σt</th><th className="py-2.5 px-2">せん断 τ</th></>
                 ) : (
                   <>
                     <th className="py-2.5 px-2">合成応力 σ (N/mm²)</th>
@@ -128,6 +131,12 @@ export const StressCheckView: React.FC<StressCheckViewProps> = ({
                           {check.shearStressTau} / {check.allowableShearStressTau}
                         </span>
                       </td>
+                    </>
+                  ) : isScPile ? (
+                    <>
+                      <td className="py-2.5 px-2">{check.compressiveStressC} / {check.allowableCompressiveStressC}</td>
+                      <td className="py-2.5 px-2">{check.steelStressSigma ?? check.tensileStressS} / {check.allowableSteelStressSigma ?? check.allowableTensileStressS}</td>
+                      <td className="py-2.5 px-2">{check.shearStressTau ?? check.steelShearStressTau} / {check.allowableShearStressTau ?? check.allowableSteelShearStressTau}</td>
                     </>
                   ) : (
                     <>

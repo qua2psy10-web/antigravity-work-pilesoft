@@ -1,7 +1,7 @@
 import { SoilLayer } from '../types/soil';
 import { PileSpecification, FootingDimension } from '../types/pile';
 import { BearingCapacityResult } from '../types/calculation';
-import { calculatePileMaterialVolume } from './pileSection';
+import { calculatePileMaterialVolume, calculateScPileWeight } from './pileSection';
 
 export type SeismicReductionLevel = 'none' | 'l1' | 'l2';
 
@@ -169,7 +169,9 @@ export function calculateBearingCapacity(
     const infillLength = Math.min(L, Math.max(0, spec.infillConcreteLength ?? 0));
     pileWeightVolume += Math.PI * innerDiameter ** 2 / 4 * infillLength;
   }
-  const pileWeightWp = pileWeightVolume * unitWeightPile;
+  const pileWeightWp = spec.pileType === 'sc' || spec.pileType === 'sc_phc'
+    ? calculateScPileWeight(spec)
+    : pileWeightVolume * unitWeightPile;
 
   // 許容押込み力 Ra。H24道示IVでは支持杭=3/2、摩擦杭=4/3（常時/暴風・L1）。
   const raNormal = ru / (spec.bearingType === 'friction' ? 4.0 : 3.0);
