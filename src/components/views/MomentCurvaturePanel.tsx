@@ -143,7 +143,7 @@ export const MomentCurvaturePanel: React.FC<MomentCurvaturePanelProps> = ({ chec
 
       <p className="border-l-4 border-amber-400 bg-amber-50 p-3 text-[11px] leading-5 text-amber-950">
         {isIncremental
-          ? '対応する鉛直RC杭・PHC杭・鋼管系杭は剛体底版と杭―地盤系を荷重増分ごとに釣合い計算しています。PHC杭は中空断面・PC鋼材・有効プレストレス・中詰め区間を反映します。地盤反力上限pHUは簡易p-yモデルのため、正式設計では適用基準の式・上限値と照合してください。底版は別途線形照査です。'
+              ? '対応する鉛直RC杭・PHC杭・SC杭・SC＋PHC複合杭・鋼管系杭は剛体底版と杭―地盤系を荷重増分ごとに釣合い計算しています。SC＋PHC複合杭は深度区間ごとに合成断面とPHC断面を切り替えます。地盤反力上限pHUは簡易p-yモデルのため、正式設計では適用基準の式・上限値と照合してください。底版は別途線形照査です。'
           : '本結果は杭1本ごとのM-φ割線剛性反復です。地盤ばねの塑性化を含む杭基礎全体系の荷重増分解析、軸力変動、底版非線形は別途確認が必要です。'}
       </p>
     </section>

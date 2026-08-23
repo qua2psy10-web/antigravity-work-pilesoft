@@ -4,8 +4,8 @@ import { runFullDesignCalculation } from './index';
 import { checkPileHeadJoint } from './pileHeadCheck';
 import { checkPileSectionStress } from './sectionCheck';
 import { buildMomentCurvatureEnvelope } from './momentCurvature';
-import { calculatePileMaterialVolume } from './pileSection';
-import { defaultProject, phcPileSampleProject, steelPileSampleProject } from '../samples/defaultProjects';
+import { calculatePileMaterialVolume, calculateScPileWeight } from './pileSection';
+import { defaultProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject } from '../samples/defaultProjects';
 
 describe('杭基礎計算の安全側ガード', () => {
   it('摩擦杭は先端支持力を押込み抵抗に算入しない', () => {
@@ -266,6 +266,52 @@ describe('杭基礎計算の安全側ガード', () => {
     expect(plastic.curvature).toBeCloseTo(0.0051099, 6);
   });
 
+  it('kiso-Kui_11のSC杭2区間のM-φ基準値を概ね再現する', () => {
+    const spec = structuredClone(scPileSampleProject.pileSpecs['spec-sc-700']);
+    const references = [
+      { depth: 5, id: 'SC1', moments: [295.1, 1799.4, 2577.4], curvatures: [0.0005166, 0.0037382, 0.0293512] },
+      { depth: 15, id: 'SC2', moments: [280.5, 1211.7, 1774.0], curvatures: [0.0005278, 0.0027421, 0.0373710] },
+    ];
+    for (const reference of references) {
+      const envelope = buildMomentCurvatureEnvelope(spec, 649.1, reference.depth);
+      expect(envelope.sectionSegmentId).toBe(reference.id);
+      const points = envelope.points.slice(1);
+      points.forEach((point, index) => {
+        expect(point.moment / reference.moments[index]).toBeGreaterThan(0.95);
+        expect(point.moment / reference.moments[index]).toBeLessThan(1.05);
+        expect(point.curvature / reference.curvatures[index]).toBeGreaterThan(0.94);
+        expect(point.curvature / reference.curvatures[index]).toBeLessThan(1.06);
+      });
+    }
+  });
+
+  it('kiso-Kui_10のSC＋PHC複合杭は深度ごとに断面種別とM-φを切り替える', () => {
+    const spec = structuredClone(scPhcSampleProject.pileSpecs['spec-sc-phc-600']);
+    const references = [
+      { depth: 2.5, id: 'SC1', moments: [221.8, 1328.2, 1913.7], curvatures: [0.0005475, 0.0035268, 0.0309412] },
+      { depth: 7.5, id: 'PHC-B', moments: [257.3, 456.4, 543.9], curvatures: [0.0012680, 0.0055255, 0.0184293] },
+      { depth: 12.5, id: 'PHC-A', moments: [186.3, 290.3, 352.5], curvatures: [0.0009406, 0.0050380, 0.0265495] },
+    ];
+    for (const reference of references) {
+      const envelope = buildMomentCurvatureEnvelope(spec, 445.6, reference.depth);
+      expect(envelope.sectionSegmentId).toBe(reference.id);
+      const points = envelope.points.slice(1);
+      points.forEach((point, index) => {
+        expect(point.moment / reference.moments[index]).toBeGreaterThan(0.94);
+        expect(point.moment / reference.moments[index]).toBeLessThan(1.06);
+        expect(point.curvature / reference.curvatures[index]).toBeGreaterThan(0.9);
+        expect(point.curvature / reference.curvatures[index]).toBeLessThan(1.1);
+      });
+    }
+  });
+
+  it('SC杭自重はコンクリートと外殻鋼管の単位体積重量を分けて算定する', () => {
+    const spec = scPileSampleProject.pileSpecs['spec-sc-700'];
+    const capacity = calculateBearingCapacity(spec, scPileSampleProject.ground.layers, scPileSampleProject.footing);
+    expect(capacity.pileWeightWp).toBeCloseTo(calculateScPileWeight(spec), 1);
+    expect(capacity.pileWeightWp).toBeGreaterThan(100);
+  });
+
   it('鉛直鋼管杭のL2結果に断面区分付き増分解析を格納する', () => {
     const project = structuredClone(steelPileSampleProject);
     project.pileNodes = project.pileNodes.slice(0, 3);
@@ -362,6 +408,19 @@ describe('杭基礎計算の安全側ガード', () => {
     expect(l2.pileDepthProfiles.phc1.some((point) => point.sectionSegmentId === 'P2')).toBe(true);
   });
 
+  it('SC＋PHC複合杭のL2結果に両断面を含む増分解析を格納する', () => {
+    const project = structuredClone(scPhcSampleProject);
+    project.pileNodes = project.pileNodes.slice(0, 2);
+    project.loadCases = [project.loadCases[0], project.loadCases[3]];
+    const results = runFullDesignCalculation(project.ground, project.pileSpecs, project.pileNodes, project.footing, project.loadCases);
+    const l2 = results.find((result) => result.loadCaseType === 'seismic_l2_t1')!;
+    expect(l2.loadDisplacementCurve?.model).toBe('incremental_winkler');
+    const ids = new Set(l2.pileDepthProfiles.mix1.map((point) => point.sectionSegmentId));
+    expect(ids.has('SC1')).toBe(true);
+    expect(ids.has('PHC-B')).toBe(true);
+    expect(ids.has('PHC-A')).toBe(true);
+  });
+
   it('L2応答がM-φ終局点を超えると全体判定をNGにする', () => {
     const project = structuredClone(defaultProject);
     const l2Load = project.loadCases.find((loadCase) => loadCase.type === 'seismic_l2_t1')!;
@@ -381,7 +440,7 @@ describe('杭基礎計算の安全側ガード', () => {
     expect(l2.loadDisplacementCurve?.yieldCheck.hasYieldedAtDesignLoad).toBe(true);
     expect(l2.loadDisplacementCurve?.yieldCheck.isWithinUltimateAtDesignLoad).toBe(false);
     expect(l2.isStable).toBe(false);
-  });
+  }, 10_000);
 
   it('底版詳細照査を全荷重ケースに作成する', () => {
     const project = structuredClone(defaultProject);

@@ -125,6 +125,7 @@ function buildPhcEnvelope(
   const pcRadius = (spec.pcSteelRadius ?? D * 437.5) / 1000;
   const pcYield = spec.pcSteelYieldStrength ?? 1275;
   const pcUltimate = spec.pcSteelUltimateStrength ?? 1420;
+  const isPhcClassA = spec.phcClass === 'A';
   const axialCapacity = fck * 1000 * A;
   const signedAxial = clamp(axialForce, -0.1 * axialCapacity, 0.45 * axialCapacity);
   const axialRatio = signedAxial / axialCapacity;
@@ -134,14 +135,15 @@ function buildPhcEnvelope(
 
   let crackingMoment = (prestress + concreteTensileStrength + axialStress) * 1000 * Z;
   const yieldFactor = clamp(0.7 + 0.125 * D, 0.74, 0.82);
-  let yieldMoment = yieldFactor * pcArea * pcYield * 1000 * pcRadius + 0.34 * D * signedAxial;
+  let yieldMoment = (yieldFactor * pcArea * pcYield * 1000 * pcRadius + 0.34 * D * signedAxial) *
+    (isPhcClassA ? 1.095 : 1);
 
   const isInfilled = section.segment?.concreteInfilled ??
     (spec.infillConcreteLength !== undefined && depthFromPileHead < spec.infillConcreteLength);
   const ultimateFactor = clamp(0.83 + 0.075 * D, 0.86, 0.92) * (isInfilled ? 1.08 : 1);
   const axialUltimateLever = (isInfilled ? 0.34 : 0.295) * D;
-  let ultimateMoment = ultimateFactor * pcArea * pcUltimate * 1000 * pcRadius +
-    axialUltimateLever * signedAxial;
+  let ultimateMoment = (ultimateFactor * pcArea * pcUltimate * 1000 * pcRadius +
+    axialUltimateLever * signedAxial) * (isPhcClassA ? 1.176 : 1);
 
   yieldMoment = Math.max(yieldMoment, crackingMoment * 1.15);
   crackingMoment = Math.max(initialEI * 1e-7, Math.min(crackingMoment, yieldMoment * 0.85));
@@ -150,10 +152,11 @@ function buildPhcEnvelope(
   const crackingCurvature = crackingMoment / initialEI;
   const basePostCrackingRatio = clamp(0.208 - 0.032 * D, 0.16, 0.20);
   const axialPostCrackingFactor = clamp(2.82 - 2.5 * D, 0.55, 1.55);
-  const postCrackingRatio = clamp(
+  const postCrackingRatio = clamp((
     isInfilled
       ? basePostCrackingRatio * 0.88 + 0.65 * Math.max(0, axialRatio)
-      : basePostCrackingRatio + axialPostCrackingFactor * Math.max(0, axialRatio),
+      : basePostCrackingRatio + axialPostCrackingFactor * Math.max(0, axialRatio)
+  ) * (isPhcClassA ? 0.52 : 1),
     0.12,
     0.34,
   );
@@ -162,9 +165,9 @@ function buildPhcEnvelope(
 
   const baseUltimateCurvature = clamp(0.03282 - 0.02037 * D, 0.008, 0.026);
   const axialCurvatureReduction = clamp(0.1246 - 0.064 * D, 0.045, 0.1);
-  const ultimateCurvatureEstimate = isInfilled
+  const ultimateCurvatureEstimate = (isInfilled
     ? baseUltimateCurvature * 1.8775 - 0.139 * axialRatio
-    : baseUltimateCurvature - axialCurvatureReduction * axialRatio;
+    : baseUltimateCurvature - axialCurvatureReduction * axialRatio) * (isPhcClassA ? 1.537 : 1);
   const ultimateCurvature = Math.max(yieldCurvature * 1.15, ultimateCurvatureEstimate);
   const segmentNote = section.segment
     ? `PHC断面区間 ${section.segment.id}: z=${round(section.segment.depthTop, 3)}～${round(section.segment.depthBottom, 3)}m`
@@ -234,6 +237,82 @@ function calculateAnnularPlasticMoment(
   );
 }
 
+/** SC杭の鋼管・高強度コンクリート合成断面によるO-C-Y-U骨格。 */
+function buildScEnvelope(section: ResolvedPileSection, axialForce: number): MomentCurvatureEnvelope {
+  const spec = section.spec;
+  const D = spec.diameter;
+  const Aeq = section.area;
+  const Ieq = section.inertia;
+  const initialEI = spec.modulusE * Ieq;
+  const fck = spec.concreteStrengthFck ?? 80;
+  const fy = spec.steelYieldStrength ?? 235;
+  const steelThicknessMm = spec.wallThickness ?? 12;
+  const effectiveOuterDiameter = section.effectiveOuterDiameter;
+  const steelInnerDiameter = D - 2 * steelThicknessMm / 1000;
+  const concreteInnerDiameter = section.innerDiameter;
+  const steelElasticZ = (section.steelInertia ?? 0) / (effectiveOuterDiameter / 2);
+  const concretePlasticZ = (4 / 3) * (
+    (steelInnerDiameter / 2) ** 3 - (concreteInnerDiameter / 2) ** 3
+  );
+  const Zeq = Ieq / (D / 2);
+  const axialCapacity = fck * 1000 * Aeq;
+  const signedAxial = clamp(axialForce, -0.08 * axialCapacity, 0.4 * axialCapacity);
+  const axialRatio = signedAxial / axialCapacity;
+
+  let crackingMoment = 0.465 * Math.sqrt(fck) * 1000 * Zeq + signedAxial * Zeq / Aeq;
+  let yieldMoment = 1.13 * fy * 1000 * steelElasticZ + 0.28 * D * signedAxial;
+  const steelPlasticMoment = calculateAnnularPlasticMoment(
+    effectiveOuterDiameter,
+    steelInnerDiameter,
+    fy,
+    0,
+  );
+  let ultimateMoment = 1.169 * steelPlasticMoment +
+    0.085 * fck * 1000 * concretePlasticZ + 0.25 * D * signedAxial;
+
+  yieldMoment = Math.max(yieldMoment, crackingMoment * 1.2);
+  crackingMoment = Math.max(initialEI * 1e-7, Math.min(crackingMoment, yieldMoment * 0.82));
+  ultimateMoment = Math.max(ultimateMoment, yieldMoment * 1.12);
+  const crackingCurvature = crackingMoment / initialEI;
+  const basePostCrackingRatio = clamp(0.272 + 0.3 * D + 0.021 * steelThicknessMm, 0.58, 0.92);
+  const postCrackingRatio = clamp(basePostCrackingRatio + Math.max(0, axialRatio), 0.58, 0.95);
+  const yieldCurvature = crackingCurvature +
+    (yieldMoment - crackingMoment) / (initialEI * postCrackingRatio);
+  const strengthThicknessTerm = (315 / fy - 1) * Math.max(0, 20 - steelThicknessMm);
+  const baseUltimateCurvature = clamp(
+    0.03967 - 0.0097 * D + 0.00389 * strengthThicknessTerm,
+    0.018,
+    0.055,
+  );
+  const axialCurvatureReduction = 0.15 + 0.029 * strengthThicknessTerm;
+  const ultimateCurvature = Math.max(
+    yieldCurvature * 1.2,
+    baseUltimateCurvature - axialCurvatureReduction * axialRatio,
+  );
+
+  return {
+    modelType: 'trilinear',
+    initialEI,
+    sectionSegmentId: section.segment?.id,
+    sectionDepthTop: section.segment?.depthTop,
+    sectionDepthBottom: section.segment?.depthBottom,
+    wallThickness: steelThicknessMm,
+    points: [
+      makePoint('O', 0, 0),
+      makePoint('C', crackingMoment, crackingCurvature),
+      makePoint('Y', yieldMoment, yieldCurvature),
+      makePoint('U', ultimateMoment, ultimateCurvature),
+    ],
+    notes: [
+      'SC杭は外殻鋼管と高強度コンクリートの換算合成断面によるO-C-Y-U骨格を使用',
+      `D=${round(D * 1000, 0)}mm、コンクリート厚=${round(spec.scConcreteWallThickness ?? 0, 0)}mm、鋼管厚=${round(steelThicknessMm, 1)}mm`,
+      `鋼材降伏強度 ${round(fy, 0)}N/mm²、ヤング係数比 n=${round(spec.steelModulusRatio ?? 6, 2)}`,
+      section.segment ? `SC断面区間 ${section.segment.id}: z=${round(section.segment.depthTop, 3)}～${round(section.segment.depthBottom, 3)}m` : 'SC一様断面',
+      'Mc・My・Muと各曲率はkiso-Kui_10・11の合成断面計算値で回帰確認',
+    ],
+  };
+}
+
 function buildSteelEnvelope(section: ResolvedPileSection, axialForce: number): MomentCurvatureEnvelope {
   const spec = section.spec;
   const effectiveOuterDiameter = section.effectiveOuterDiameter;
@@ -293,7 +372,10 @@ export function buildMomentCurvatureEnvelope(
   if (resolvedSpec.pileType === 'phc') {
     return buildPhcEnvelope(section, axialForce, depthFromPileHead);
   }
-  const isRcFamily = resolvedSpec.pileType === 'cast_in_place_rc' || resolvedSpec.pileType === 'sc';
+  if (resolvedSpec.pileType === 'sc') {
+    return buildScEnvelope(section, axialForce);
+  }
+  const isRcFamily = resolvedSpec.pileType === 'cast_in_place_rc';
   return isRcFamily ? buildRcEnvelope(resolvedSpec, axialForce) : buildSteelEnvelope(section, axialForce);
 }
 

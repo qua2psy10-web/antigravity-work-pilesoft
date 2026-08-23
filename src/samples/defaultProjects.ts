@@ -302,3 +302,87 @@ export const phcPileSampleProject: ProjectData = {
     { ...defaultProject.loadCases[3], id: 'phc-l2', verticalForceV: 2673.6, horizontalForceH: 900, momentM: 1800 },
   ],
 };
+
+const scTransformedProperties = (diameter: number, steelThicknessMm: number, concreteThicknessMm: number, corrosionMm = 1, modulusRatio = 6) => {
+  const effectiveOuter = diameter - 2 * corrosionMm / 1000;
+  const steelInner = diameter - 2 * steelThicknessMm / 1000;
+  const concreteInner = diameter - 2 * concreteThicknessMm / 1000;
+  const steelArea = Math.PI * (effectiveOuter ** 2 - steelInner ** 2) / 4;
+  const concreteArea = Math.PI * (steelInner ** 2 - concreteInner ** 2) / 4;
+  const steelInertia = Math.PI * (effectiveOuter ** 4 - steelInner ** 4) / 64;
+  const concreteInertia = Math.PI * (steelInner ** 4 - concreteInner ** 4) / 64;
+  return {
+    crossSectionAreaA: concreteArea + modulusRatio * steelArea,
+    momentOfInertiaI: concreteInertia + modulusRatio * steelInertia,
+  };
+};
+
+/** kiso-Kui_11のφ700 SC杭・2断面区分を再現するサンプル。 */
+export const scPileSampleProject: ProjectData = {
+  ...defaultProject,
+  project: {
+    ...defaultProject.project,
+    id: 'sample_sc_04',
+    title: 'SC杭基礎設計例 (φ700mm・2断面区分)',
+    bridgeName: 'SC杭・プレボーリング工法 計算例',
+  },
+  pileSpecs: {
+    'spec-sc-700': {
+      id: 'spec-sc-700', pileType: 'sc', method: 'pre_boring', bearingType: 'end_bearing',
+      diameter: 0.7, length: 30.9, wallThickness: 14, corrosionAllowance: 1,
+      scConcreteWallThickness: 100, steelModulusRatio: 6, modulusE: 3.5e7,
+      ...scTransformedProperties(0.7, 14, 100),
+      concreteStrengthFck: 80, steelYieldStrength: 315,
+      allowableCompressiveStress: 27, allowableSteelStress: 185,
+      allowableShearStress: 1.7, allowableSteelShearStress: 105,
+      sectionSegments: [
+        { id: 'SC1', sectionPileType: 'sc', depthTop: 0, depthBottom: 10, wallThickness: 14, concreteWallThickness: 100, corrosionAllowance: 1, steelYieldStrength: 315, modulusE: 3.5e7 },
+        { id: 'SC2', sectionPileType: 'sc', depthTop: 10, depthBottom: 30.9, wallThickness: 12, concreteWallThickness: 100, corrosionAllowance: 1, steelYieldStrength: 235, modulusE: 3.5e7 },
+      ],
+    },
+  },
+  pileNodes: defaultProject.pileNodes.map((node) => ({ ...node, id: node.id.replace('p', 'sc'), pileSpecId: 'spec-sc-700' })),
+  loadCases: [
+    { ...defaultProject.loadCases[0], id: 'sc-normal', name: '常時 (死荷重)', verticalForceV: 3894.6, horizontalForceH: 0, momentM: 0 },
+    { ...defaultProject.loadCases[1], id: 'sc-wind', verticalForceV: 3894.6, horizontalForceH: 360, momentM: 700 },
+    { ...defaultProject.loadCases[2], id: 'sc-l1', verticalForceV: 3894.6, horizontalForceH: 700, momentM: 1400 },
+    { ...defaultProject.loadCases[3], id: 'sc-l2', verticalForceV: 3894.6, horizontalForceH: 1100, momentM: 2200 },
+  ],
+};
+
+/** kiso-Kui_10のSC上杭＋PHC下杭を深度で切り替える複合杭サンプル。 */
+export const scPhcSampleProject: ProjectData = {
+  ...defaultProject,
+  project: {
+    ...defaultProject.project,
+    id: 'sample_sc_phc_05',
+    title: 'SC＋PHC複合杭基礎設計例 (φ600mm)',
+    bridgeName: 'SC上杭・PHC下杭 プレボーリング工法 計算例',
+  },
+  pileSpecs: {
+    'spec-sc-phc-600': {
+      id: 'spec-sc-phc-600', pileType: 'sc_phc', method: 'pre_boring', bearingType: 'end_bearing',
+      diameter: 0.6, length: 14.9, wallThickness: 20, corrosionAllowance: 1,
+      scConcreteWallThickness: 90, steelModulusRatio: 6, modulusE: 3.5e7,
+      ...scTransformedProperties(0.6, 20, 90),
+      concreteStrengthFck: 80, steelYieldStrength: 235,
+      phcClass: 'B', phcWallThickness: 90, effectivePrestress: 8,
+      pcSteelArea: 14.08, pcSteelRadius: 260, pcSteelYieldStrength: 1250,
+      pcSteelUltimateStrength: 1400, pcSteelModulusE: 200000,
+      allowableCompressiveStress: 27, allowableSteelStress: 140,
+      allowableTensileStress: 5, allowableShearStress: 1.7,
+      sectionSegments: [
+        { id: 'SC1', sectionPileType: 'sc', depthTop: 0, depthBottom: 5, wallThickness: 20, concreteWallThickness: 90, corrosionAllowance: 1, steelYieldStrength: 235, modulusE: 3.5e7 },
+        { id: 'PHC-B', sectionPileType: 'phc', depthTop: 5, depthBottom: 10, wallThickness: 90, concreteWallThickness: 90, phcClass: 'B', effectivePrestress: 8, pcSteelArea: 14.08, pcSteelRadius: 260, pcSteelYieldStrength: 1250, pcSteelUltimateStrength: 1400, modulusE: 4e7 },
+        { id: 'PHC-A', sectionPileType: 'phc', depthTop: 10, depthBottom: 14.9, wallThickness: 90, concreteWallThickness: 90, phcClass: 'A', effectivePrestress: 4, pcSteelArea: 6.93, pcSteelRadius: 260, pcSteelYieldStrength: 1250, pcSteelUltimateStrength: 1400, modulusE: 4e7 },
+      ],
+    },
+  },
+  pileNodes: defaultProject.pileNodes.map((node) => ({ ...node, id: node.id.replace('p', 'mix'), pileSpecId: 'spec-sc-phc-600' })),
+  loadCases: [
+    { ...defaultProject.loadCases[0], id: 'mix-normal', name: '常時 (死荷重)', verticalForceV: 2673.6, horizontalForceH: 0, momentM: 0 },
+    { ...defaultProject.loadCases[1], id: 'mix-wind', verticalForceV: 2673.6, horizontalForceH: 300, momentM: 600 },
+    { ...defaultProject.loadCases[2], id: 'mix-l1', verticalForceV: 2673.6, horizontalForceH: 600, momentM: 1200 },
+    { ...defaultProject.loadCases[3], id: 'mix-l2', verticalForceV: 2673.6, horizontalForceH: 900, momentM: 1800 },
+  ],
+};
