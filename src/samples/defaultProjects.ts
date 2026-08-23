@@ -246,3 +246,59 @@ export const steelPileSampleProject: ProjectData = {
     { id: 'sp9', rowIndex: 2, colIndex: 2, x: 2.0, y: 2.0, inclinationAngle: 0, pileSpecId: 'spec-steel-800' },
   ],
 };
+
+/**
+ * kiso-Kui_6を参考にしたPHC B種杭サンプル。
+ * 杭頭1.5mは中詰め区間、以深は一般PHC断面としてM-φ骨格を切り替える。
+ */
+export const phcPileSampleProject: ProjectData = {
+  ...defaultProject,
+  project: {
+    ...defaultProject.project,
+    id: 'sample_phc_03',
+    title: 'PHC杭基礎設計例 (B種 φ600mm)',
+    bridgeName: 'PHC杭・プレボーリング工法 計算例',
+  },
+  pileSpecs: {
+    'spec-phc-600': {
+      id: 'spec-phc-600',
+      pileType: 'phc',
+      method: 'pre_boring',
+      bearingType: 'end_bearing',
+      diameter: 0.6,
+      length: 14.9,
+      phcClass: 'B',
+      phcWallThickness: 90,
+      wallThickness: 90,
+      modulusE: 4.2315e7,
+      momentOfInertiaI: Math.PI * (0.6 ** 4 - 0.42 ** 4) / 64,
+      crossSectionAreaA: Math.PI * (0.6 ** 2 - 0.42 ** 2) / 4,
+      concreteStrengthFck: 80,
+      effectivePrestress: 8,
+      pcSteelArea: 16.54,
+      pcSteelRadius: 260,
+      pcSteelYieldStrength: 1250,
+      pcSteelUltimateStrength: 1400,
+      pcSteelModulusE: 200000,
+      infillConcreteLength: 1.5,
+      allowableCompressiveStress: 27,
+      allowableTensileStress: 5,
+      allowableShearStress: 1.7,
+      sectionSegments: [
+        { id: 'P1', depthTop: 0, depthBottom: 1.5, wallThickness: 90, pcSteelArea: 16.54, pcSteelRadius: 260, concreteInfilled: true },
+        { id: 'P2', depthTop: 1.5, depthBottom: 14.9, wallThickness: 90, pcSteelArea: 16.54, pcSteelRadius: 260, concreteInfilled: false },
+      ],
+    },
+  },
+  pileNodes: defaultProject.pileNodes.map((node) => ({
+    ...node,
+    id: node.id.replace('p', 'phc'),
+    pileSpecId: 'spec-phc-600',
+  })),
+  loadCases: [
+    { ...defaultProject.loadCases[0], id: 'phc-normal', name: '常時 (死荷重)', verticalForceV: 2673.6, horizontalForceH: 0, momentM: 0 },
+    { ...defaultProject.loadCases[1], id: 'phc-wind', verticalForceV: 2673.6, horizontalForceH: 300, momentM: 600 },
+    { ...defaultProject.loadCases[2], id: 'phc-l1', verticalForceV: 2673.6, horizontalForceH: 600, momentM: 1200 },
+    { ...defaultProject.loadCases[3], id: 'phc-l2', verticalForceV: 2673.6, horizontalForceH: 900, momentM: 1800 },
+  ],
+};

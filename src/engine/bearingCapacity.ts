@@ -162,8 +162,13 @@ export function calculateBearingCapacity(
   const steelPileTypes = new Set(['steel_pipe', 'steel_soil_cement', 'h_beam', 'rotary_steel']);
   const isSteelPile = steelPileTypes.has(spec.pileType);
   const unitWeightPile = isSteelPile ? 78.5 : 24.5; // kN/m³
-  // 先端面積 Ap は支持力用、断面積 A は杭自重用。鋼管杭を中実円柱として扱わない。
-  const pileWeightVolume = isSteelPile ? calculatePileMaterialVolume(spec) : Ap * L;
+  // 先端面積 Ap は支持力用、断面積 A は杭自重用。中空杭を中実円柱として扱わない。
+  let pileWeightVolume = isSteelPile ? calculatePileMaterialVolume(spec) : spec.crossSectionAreaA * L;
+  if (spec.pileType === 'phc' && (spec.infillConcreteLength ?? 0) > 0) {
+    const innerDiameter = Math.max(0, D - 2 * (spec.phcWallThickness ?? spec.wallThickness ?? D * 150) / 1000);
+    const infillLength = Math.min(L, Math.max(0, spec.infillConcreteLength ?? 0));
+    pileWeightVolume += Math.PI * innerDiameter ** 2 / 4 * infillLength;
+  }
   const pileWeightWp = pileWeightVolume * unitWeightPile;
 
   // 許容押込み力 Ra。H24道示IVでは支持杭=3/2、摩擦杭=4/3（常時/暴風・L1）。

@@ -104,6 +104,95 @@ function buildRcEnvelope(spec: PileSpecification, axialForce: number): MomentCur
   };
 }
 
+/**
+ * PHC杭のO-C-Y-U骨格。
+ * H24計算例の中空断面、PC鋼材、有効プレストレス、軸力依存性を明示して生成する。
+ * 終局曲率は中詰め区間と一般区間を分け、kiso-Kui_2・6の断面計算値で回帰確認する。
+ */
+function buildPhcEnvelope(
+  section: ResolvedPileSection,
+  axialForce: number,
+  depthFromPileHead: number,
+): MomentCurvatureEnvelope {
+  const spec = section.spec;
+  const D = spec.diameter;
+  const A = section.area;
+  const I = section.inertia;
+  const initialEI = spec.modulusE * I;
+  const fck = spec.concreteStrengthFck ?? 80;
+  const prestress = spec.effectivePrestress ?? 8;
+  const pcArea = (spec.pcSteelArea ?? Math.max(8, 52.33 * D - 14.86)) / 10_000;
+  const pcRadius = (spec.pcSteelRadius ?? D * 437.5) / 1000;
+  const pcYield = spec.pcSteelYieldStrength ?? 1275;
+  const pcUltimate = spec.pcSteelUltimateStrength ?? 1420;
+  const axialCapacity = fck * 1000 * A;
+  const signedAxial = clamp(axialForce, -0.1 * axialCapacity, 0.45 * axialCapacity);
+  const axialRatio = signedAxial / axialCapacity;
+  const axialStress = signedAxial / A / 1000;
+  const Z = I / (D / 2);
+  const concreteTensileStrength = 0.55 * Math.sqrt(fck);
+
+  let crackingMoment = (prestress + concreteTensileStrength + axialStress) * 1000 * Z;
+  const yieldFactor = clamp(0.7 + 0.125 * D, 0.74, 0.82);
+  let yieldMoment = yieldFactor * pcArea * pcYield * 1000 * pcRadius + 0.34 * D * signedAxial;
+
+  const isInfilled = section.segment?.concreteInfilled ??
+    (spec.infillConcreteLength !== undefined && depthFromPileHead < spec.infillConcreteLength);
+  const ultimateFactor = clamp(0.83 + 0.075 * D, 0.86, 0.92) * (isInfilled ? 1.08 : 1);
+  const axialUltimateLever = (isInfilled ? 0.34 : 0.295) * D;
+  let ultimateMoment = ultimateFactor * pcArea * pcUltimate * 1000 * pcRadius +
+    axialUltimateLever * signedAxial;
+
+  yieldMoment = Math.max(yieldMoment, crackingMoment * 1.15);
+  crackingMoment = Math.max(initialEI * 1e-7, Math.min(crackingMoment, yieldMoment * 0.85));
+  ultimateMoment = Math.max(ultimateMoment, yieldMoment * 1.08);
+
+  const crackingCurvature = crackingMoment / initialEI;
+  const basePostCrackingRatio = clamp(0.208 - 0.032 * D, 0.16, 0.20);
+  const axialPostCrackingFactor = clamp(2.82 - 2.5 * D, 0.55, 1.55);
+  const postCrackingRatio = clamp(
+    isInfilled
+      ? basePostCrackingRatio * 0.88 + 0.65 * Math.max(0, axialRatio)
+      : basePostCrackingRatio + axialPostCrackingFactor * Math.max(0, axialRatio),
+    0.12,
+    0.34,
+  );
+  const yieldCurvature = crackingCurvature +
+    (yieldMoment - crackingMoment) / (initialEI * postCrackingRatio);
+
+  const baseUltimateCurvature = clamp(0.03282 - 0.02037 * D, 0.008, 0.026);
+  const axialCurvatureReduction = clamp(0.1246 - 0.064 * D, 0.045, 0.1);
+  const ultimateCurvatureEstimate = isInfilled
+    ? baseUltimateCurvature * 1.8775 - 0.139 * axialRatio
+    : baseUltimateCurvature - axialCurvatureReduction * axialRatio;
+  const ultimateCurvature = Math.max(yieldCurvature * 1.15, ultimateCurvatureEstimate);
+  const segmentNote = section.segment
+    ? `PHC断面区間 ${section.segment.id}: z=${round(section.segment.depthTop, 3)}～${round(section.segment.depthBottom, 3)}m`
+    : 'PHC一様断面';
+
+  return {
+    modelType: 'trilinear',
+    initialEI,
+    sectionSegmentId: section.segment?.id,
+    sectionDepthTop: section.segment?.depthTop,
+    sectionDepthBottom: section.segment?.depthBottom,
+    wallThickness: spec.phcWallThickness,
+    points: [
+      makePoint('O', 0, 0),
+      makePoint('C', crackingMoment, crackingCurvature),
+      makePoint('Y', yieldMoment, yieldCurvature),
+      makePoint('U', ultimateMoment, ultimateCurvature),
+    ],
+    notes: [
+      `PHC杭${spec.phcClass ?? 'B'}種は有効プレストレスを考慮したO-C-Y-U骨格を使用`,
+      `中空断面 D=${round(D * 1000, 0)}mm、t=${round(spec.phcWallThickness ?? (D - section.innerDiameter) * 500, 0)}mm、σce=${round(prestress, 2)}N/mm²`,
+      `PC鋼材 Ap=${round(pcArea * 10_000, 2)}cm²、rp=${round(pcRadius * 1000, 1)}mm、σpy=${round(pcYield, 0)}N/mm²`,
+      `${segmentNote}${isInfilled ? '、中詰めコンクリート区間' : ''}`,
+      'Mc・My・Muと各曲率は断面、PC鋼材、有効プレストレスおよび作用軸力から生成',
+    ],
+  };
+}
+
 function circleAreaAbove(radius: number, ordinate: number) {
   if (ordinate <= -radius) return Math.PI * radius ** 2;
   if (ordinate >= radius) return 0;
@@ -201,7 +290,10 @@ export function buildMomentCurvatureEnvelope(
     throw new Error('M-φ解析には正しい杭径、断面積、断面二次モーメント、ヤング係数が必要です');
   }
 
-  const isRcFamily = resolvedSpec.pileType === 'cast_in_place_rc' || resolvedSpec.pileType === 'phc' || resolvedSpec.pileType === 'sc';
+  if (resolvedSpec.pileType === 'phc') {
+    return buildPhcEnvelope(section, axialForce, depthFromPileHead);
+  }
+  const isRcFamily = resolvedSpec.pileType === 'cast_in_place_rc' || resolvedSpec.pileType === 'sc';
   return isRcFamily ? buildRcEnvelope(resolvedSpec, axialForce) : buildSteelEnvelope(section, axialForce);
 }
 

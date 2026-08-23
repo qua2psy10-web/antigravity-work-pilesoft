@@ -5,7 +5,7 @@ import { checkPileHeadJoint } from './pileHeadCheck';
 import { checkPileSectionStress } from './sectionCheck';
 import { buildMomentCurvatureEnvelope } from './momentCurvature';
 import { calculatePileMaterialVolume } from './pileSection';
-import { defaultProject, steelPileSampleProject } from '../samples/defaultProjects';
+import { defaultProject, phcPileSampleProject, steelPileSampleProject } from '../samples/defaultProjects';
 
 describe('杭基礎計算の安全側ガード', () => {
   it('摩擦杭は先端支持力を押込み抵抗に算入しない', () => {
@@ -28,6 +28,18 @@ describe('杭基礎計算の安全側ガード', () => {
 
     expect(capacity.pileWeightWp).toBeCloseTo(expectedWeight, 1);
     expect(capacity.pileWeightWp).toBeLessThan(200);
+  });
+
+  it('PHC杭自重は中空断面と杭頭中詰めコンクリートを使用する', () => {
+    const project = structuredClone(phcPileSampleProject);
+    const spec = project.pileSpecs['spec-phc-600'];
+    const capacity = calculateBearingCapacity(spec, project.ground.layers, project.footing);
+    const innerDiameter = 0.42;
+    const expectedVolume = spec.crossSectionAreaA * spec.length +
+      Math.PI * innerDiameter ** 2 / 4 * (spec.infillConcreteLength ?? 0);
+
+    expect(capacity.pileWeightWp).toBeCloseTo(expectedVolume * 24.5, 1);
+    expect(capacity.pileWeightWp).toBeLessThan(Math.PI * spec.diameter ** 2 / 4 * spec.length * 24.5);
   });
 
   it('荷重ケースの支持力・引抜き安全率を許容抵抗力に反映する', () => {
@@ -131,6 +143,67 @@ describe('杭基礎計算の安全側ガード', () => {
     expect(cracking.curvature / 0.0002159).toBeGreaterThan(0.85);
     expect(yielding.curvature / 0.0027591).toBeGreaterThan(0.85);
     expect(ultimate.curvature / 0.0266303).toBeGreaterThan(0.85);
+  });
+
+  it('kiso-Kui_6のPHC杭はプレストレス・PC鋼材・中詰め区間を反映する', () => {
+    const project = structuredClone(phcPileSampleProject);
+    const spec = project.pileSpecs['spec-phc-600'];
+    const head = buildMomentCurvatureEnvelope(spec, 445.6, 0.75);
+    const shaft = buildMomentCurvatureEnvelope(spec, 445.6, 4.0);
+    const headPoints = Object.fromEntries(head.points.map((point) => [point.label, point]));
+    const shaftPoints = Object.fromEntries(shaft.points.map((point) => [point.label, point]));
+
+    // kiso-Kui_6 計算書p.103-104: D=600, t=90, B種, σce=8, Ap=16.54cm²
+    expect(headPoints.C.moment / 259.0).toBeGreaterThan(0.97);
+    expect(headPoints.C.moment / 259.0).toBeLessThan(1.03);
+    expect(headPoints.Y.moment / 502.2).toBeGreaterThan(0.97);
+    expect(headPoints.Y.moment / 502.2).toBeLessThan(1.03);
+    expect(headPoints.U.moment / 656.2).toBeGreaterThan(0.97);
+    expect(headPoints.U.moment / 656.2).toBeLessThan(1.03);
+    expect(headPoints.C.curvature / 0.0012661).toBeGreaterThan(0.97);
+    expect(headPoints.Y.curvature / 0.0074665).toBeGreaterThan(0.95);
+    expect(headPoints.Y.curvature / 0.0074665).toBeLessThan(1.05);
+    expect(headPoints.U.curvature / 0.0333112).toBeGreaterThan(0.95);
+    expect(headPoints.U.curvature / 0.0333112).toBeLessThan(1.05);
+    expect(head.sectionSegmentId).toBe('P1');
+    expect(shaft.sectionSegmentId).toBe('P2');
+    expect(shaftPoints.U.curvature).toBeLessThan(headPoints.U.curvature);
+  });
+
+  it('kiso-Kui_2のPHC杭φ800のM-φ基準値を概ね再現する', () => {
+    const project = structuredClone(phcPileSampleProject);
+    const spec = {
+      ...project.pileSpecs['spec-phc-600'],
+      id: 'spec-phc-800',
+      diameter: 0.8,
+      length: 26,
+      phcWallThickness: 110,
+      wallThickness: 110,
+      modulusE: 4.212e7,
+      momentOfInertiaI: Math.PI * (0.8 ** 4 - 0.58 ** 4) / 64,
+      crossSectionAreaA: Math.PI * (0.8 ** 2 - 0.58 ** 2) / 4,
+      pcSteelArea: 25.12,
+      pcSteelRadius: 350,
+      pcSteelYieldStrength: 1275,
+      pcSteelUltimateStrength: 1420,
+      infillConcreteLength: 0,
+      sectionSegments: undefined,
+    };
+    const envelope = buildMomentCurvatureEnvelope(spec, 721.9);
+    const points = Object.fromEntries(envelope.points.map((point) => [point.label, point]));
+
+    // kiso-Kui_2 計算書p.80: Mc=580.1, My=1088.2, Mu=1283.7 kN·m
+    expect(points.C.moment / 580.1).toBeGreaterThan(0.97);
+    expect(points.C.moment / 580.1).toBeLessThan(1.03);
+    expect(points.Y.moment / 1088.2).toBeGreaterThan(0.97);
+    expect(points.Y.moment / 1088.2).toBeLessThan(1.03);
+    expect(points.U.moment / 1283.7).toBeGreaterThan(0.97);
+    expect(points.U.moment / 1283.7).toBeLessThan(1.03);
+    expect(points.C.curvature / 0.0009466).toBeGreaterThan(0.97);
+    expect(points.Y.curvature / 0.0048339).toBeGreaterThan(0.95);
+    expect(points.Y.curvature / 0.0048339).toBeLessThan(1.05);
+    expect(points.U.curvature / 0.0137465).toBeGreaterThan(0.95);
+    expect(points.U.curvature / 0.0137465).toBeLessThan(1.05);
   });
 
   it('鋼管杭のM-φ骨格は腐食・軸力を反映したMy-Mpバイリニアになる', () => {
@@ -268,6 +341,25 @@ describe('杭基礎計算の安全側ガード', () => {
         l2.loadDisplacementCurve!.points[index - 1].displacement,
       );
     }
+  });
+
+  it('PHC杭のL2結果に断面区分付き増分解析を格納する', () => {
+    const project = structuredClone(phcPileSampleProject);
+    project.pileNodes = project.pileNodes.slice(0, 2);
+    project.loadCases = [project.loadCases[0], project.loadCases[3]];
+    const results = runFullDesignCalculation(
+      project.ground,
+      project.pileSpecs,
+      project.pileNodes,
+      project.footing,
+      project.loadCases,
+    );
+    const l2 = results.find((result) => result.loadCaseType === 'seismic_l2_t1')!;
+
+    expect(l2.loadDisplacementCurve?.model).toBe('incremental_winkler');
+    expect(l2.momentCurvatureChecks.every((check) => check.modelType === 'trilinear')).toBe(true);
+    expect(l2.pileDepthProfiles.phc1.some((point) => point.sectionSegmentId === 'P1')).toBe(true);
+    expect(l2.pileDepthProfiles.phc1.some((point) => point.sectionSegmentId === 'P2')).toBe(true);
   });
 
   it('L2応答がM-φ終局点を超えると全体判定をNGにする', () => {

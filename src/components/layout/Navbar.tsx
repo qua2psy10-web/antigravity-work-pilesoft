@@ -5,7 +5,7 @@ import { DesignProject } from '../../types/load';
 interface NavbarProps {
   project: DesignProject;
   onRunCalculation: () => void;
-  onResetToSample: (type: 'rc' | 'steel') => void;
+  onResetToSample: (type: 'rc' | 'steel' | 'phc') => void;
   activeTab: string;
   onChangeTab: (tab: string) => void;
 }
@@ -61,6 +61,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               title="場所打ちRC杭モデルをロード"
             >
               場所打ち杭例
+            </button>
+            <button
+              onClick={() => onResetToSample('phc')}
+              className="px-2.5 py-1 text-slate-700 hover:text-blue-600 font-medium rounded hover:bg-white transition-all"
+              title="PHC B種杭モデルをロード"
+            >
+              PHC杭例
             </button>
             <button
               onClick={() => onResetToSample('steel')}

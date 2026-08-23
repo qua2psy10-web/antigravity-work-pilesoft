@@ -45,6 +45,33 @@ export function resolvePileSectionAtDepth(
   depthFromPileHead = 0,
 ): ResolvedPileSection {
   const structuralDiameter = getPileStructuralDiameter(spec);
+  const segment = sectionSegmentAtDepth(spec, depthFromPileHead);
+  if (spec.pileType === 'phc') {
+    const wallThickness = segment?.wallThickness ?? spec.phcWallThickness ?? spec.wallThickness ?? structuralDiameter * 150;
+    const thickness = Math.min(structuralDiameter / 2 - 0.001, Math.max(0.001, wallThickness / 1000));
+    const innerDiameter = Math.max(0, structuralDiameter - 2 * thickness);
+    const area = Math.PI * (structuralDiameter ** 2 - innerDiameter ** 2) / 4;
+    const inertia = Math.PI * (structuralDiameter ** 4 - innerDiameter ** 4) / 64;
+    const resolvedSpec: PileSpecification = {
+      ...spec,
+      phcWallThickness: wallThickness,
+      wallThickness,
+      pcSteelArea: segment?.pcSteelArea ?? spec.pcSteelArea,
+      pcSteelRadius: segment?.pcSteelRadius ?? spec.pcSteelRadius,
+      crossSectionAreaA: area,
+      momentOfInertiaI: inertia,
+      sectionSegments: undefined,
+    };
+    return {
+      spec: resolvedSpec,
+      segment,
+      structuralDiameter,
+      effectiveOuterDiameter: structuralDiameter,
+      innerDiameter,
+      area,
+      inertia,
+    };
+  }
   if (!isSteelCircularPile(spec)) {
     return {
       spec,
@@ -56,7 +83,6 @@ export function resolvePileSectionAtDepth(
     };
   }
 
-  const segment = sectionSegmentAtDepth(spec, depthFromPileHead);
   const wallThickness = segment?.wallThickness ?? spec.wallThickness ?? Math.max(9, structuralDiameter * 15);
   const corrosionAllowance = segment?.corrosionAllowance ?? spec.corrosionAllowance ?? 0;
   const thickness = Math.max(0.001, wallThickness / 1000);

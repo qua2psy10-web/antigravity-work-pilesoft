@@ -75,6 +75,7 @@ export interface IncrementalPileGroupResult {
 
 const INCREMENTAL_PILE_TYPES = new Set([
   'cast_in_place_rc',
+  'phc',
   'steel_pipe',
   'steel_soil_cement',
 ]);

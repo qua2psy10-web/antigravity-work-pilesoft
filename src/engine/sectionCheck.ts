@@ -53,7 +53,9 @@ export function checkPileSectionStress(
     // 換算全断面での応力度略算 (道示実務簡便法)
     const axialStress = N_N / A_mm2;
     const sig_c = Math.max(0, axialStress + (M_Nmm / Z_mm3));
-    const sig_s = (M_Nmm / (Z_mm3 * 0.8)) - axialStress;
+    const sig_s = sectionSpec.pileType === 'phc'
+      ? M_Nmm / Z_mm3 - axialStress - (sectionSpec.effectivePrestress ?? 8)
+      : M_Nmm / (Z_mm3 * 0.8) - axialStress;
     const tau = (4.0 * S_N) / (3.0 * A_mm2);
 
     const sigC_val = parseFloat(sig_c.toFixed(2));
@@ -66,7 +68,7 @@ export function checkPileSectionStress(
     }
     if (sigS_val > allowableSigSa) {
       isPass = false;
-      notes.push(`主鉄筋引張応力度が許容値を超過 (σs=${sigS_val} > σsa=${allowableSigSa.toFixed(1)} N/mm²)`);
+      notes.push(`${sectionSpec.pileType === 'phc' ? 'PHC引張縁応力度' : '主鉄筋引張応力度'}が許容値を超過 (σt=${sigS_val} > σta=${allowableSigSa.toFixed(1)} N/mm²)`);
     }
     if (tau_val > allowableTauA) {
       isPass = false;
@@ -75,6 +77,9 @@ export function checkPileSectionStress(
 
     if (isPass) {
       notes.push('すべての許容応力度を満足しています (OK)');
+    }
+    if (sectionSpec.pileType === 'phc') {
+      notes.push(`有効プレストレス σce=${(sectionSpec.effectivePrestress ?? 8).toFixed(2)}N/mm²を引張縁応力度から控除`);
     }
 
     return {

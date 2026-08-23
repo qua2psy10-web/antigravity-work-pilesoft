@@ -7,10 +7,19 @@ import { resolvePileSectionAtDepth } from '../../engine/pileSection';
 
 function calculateCircularSectionProperties(spec: PileSpecification): Pick<PileSpecification, 'crossSectionAreaA' | 'momentOfInertiaI'> {
   const D = spec.diameter;
-  if (spec.pileType === 'cast_in_place_rc' || spec.pileType === 'phc') {
+  if (spec.pileType === 'cast_in_place_rc') {
     return {
       crossSectionAreaA: (Math.PI * D ** 2) / 4.0,
       momentOfInertiaI: (Math.PI * D ** 4) / 64.0,
+    };
+  }
+
+  if (spec.pileType === 'phc') {
+    const thickness = Math.min(D / 2 - 0.001, Math.max(0.001, (spec.phcWallThickness ?? spec.wallThickness ?? D * 150) / 1000));
+    const innerDiameter = D - 2 * thickness;
+    return {
+      crossSectionAreaA: Math.PI * (D ** 2 - innerDiameter ** 2) / 4,
+      momentOfInertiaI: Math.PI * (D ** 4 - innerDiameter ** 4) / 64,
     };
   }
 
@@ -81,12 +90,15 @@ export const PileSpecView: React.FC<PileSpecViewProps> = ({
     const sections = [...(spec.sectionSegments ?? [])].sort((a, b) => a.depthTop - b.depthTop);
     if (sections.length === 0) {
       updateSectionSegments([{
-        id: 'S1',
+        id: spec.pileType === 'phc' ? 'P1' : 'S1',
         depthTop: 0,
         depthBottom: spec.length,
-        wallThickness: spec.wallThickness ?? 12,
+        wallThickness: spec.pileType === 'phc' ? (spec.phcWallThickness ?? 90) : (spec.wallThickness ?? 12),
         corrosionAllowance: spec.corrosionAllowance ?? 0,
         steelYieldStrength: spec.steelYieldStrength ?? 235,
+        pcSteelArea: spec.pcSteelArea,
+        pcSteelRadius: spec.pcSteelRadius,
+        concreteInfilled: false,
       }]);
       return;
     }
@@ -96,7 +108,7 @@ export const PileSpecView: React.FC<PileSpecViewProps> = ({
     sections[sections.length - 1] = { ...last, depthBottom: midpoint };
     sections.push({
       ...last,
-      id: `S${sections.length + 1}`,
+      id: `${spec.pileType === 'phc' ? 'P' : 'S'}${sections.length + 1}`,
       depthTop: midpoint,
     });
     updateSectionSegments(sections);
@@ -285,6 +297,68 @@ export const PileSpecView: React.FC<PileSpecViewProps> = ({
                   onChange={(e) => handleUpdate({ rebarCover: parseInt(e.target.value) || 120 })}
                   className="w-full bg-slate-50 border border-slate-300 rounded px-3 py-1.5 text-slate-900 font-mono focus:outline-none focus:border-blue-500"
                 />
+              </div>
+            </div>
+          ) : spec.pileType === 'phc' ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">PHC種別</label>
+                  <select value={spec.phcClass ?? 'B'} onChange={(e) => handleUpdate({ phcClass: e.target.value as 'A' | 'B' | 'C' })} className="w-full rounded border border-slate-300 bg-slate-50 px-3 py-1.5">
+                    <option value="A">A種</option><option value="B">B種</option><option value="C">C種</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">杭厚 t (mm)</label>
+                  <input type="number" value={spec.phcWallThickness ?? 90} onChange={(e) => handleUpdate({ phcWallThickness: Math.max(1, Number(e.target.value)), wallThickness: Math.max(1, Number(e.target.value)) })} className="w-full rounded border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">コンクリート σck</label>
+                  <input type="number" value={spec.concreteStrengthFck ?? 80} onChange={(e) => handleUpdate({ concreteStrengthFck: Math.max(1, Number(e.target.value)) })} className="w-full rounded border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">有効プレストレス σce</label>
+                  <input type="number" step="0.5" value={spec.effectivePrestress ?? 8} onChange={(e) => handleUpdate({ effectivePrestress: Math.max(0, Number(e.target.value)) })} className="w-full rounded border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">PC鋼材量 Ap (cm²)</label>
+                  <input type="number" step="0.01" value={spec.pcSteelArea ?? 16.54} onChange={(e) => handleUpdate({ pcSteelArea: Math.max(0.01, Number(e.target.value)) })} className="w-full rounded border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">配置半径 rp (mm)</label>
+                  <input type="number" value={spec.pcSteelRadius ?? 260} onChange={(e) => handleUpdate({ pcSteelRadius: Math.max(1, Number(e.target.value)) })} className="w-full rounded border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">PC鋼材 σpy</label>
+                  <input type="number" value={spec.pcSteelYieldStrength ?? 1275} onChange={(e) => handleUpdate({ pcSteelYieldStrength: Math.max(1, Number(e.target.value)) })} className="w-full rounded border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">PC鋼材 σpu</label>
+                  <input type="number" value={spec.pcSteelUltimateStrength ?? 1420} onChange={(e) => handleUpdate({ pcSteelUltimateStrength: Math.max(1, Number(e.target.value)) })} className="w-full rounded border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono" />
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div><div className="text-xs font-black text-slate-700">PHC断面区分</div><p className="mt-1 text-[10px] leading-4 text-slate-500">中詰め区間と一般区間を分け、深度ごとに終局曲率を更新します。</p></div>
+                  <button type="button" onClick={handleAddSection} className="rounded border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-50">{spec.sectionSegments?.length ? '最下区間を分割' : '断面区分を設定'}</button>
+                </div>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full min-w-[620px] border-collapse text-center text-xs">
+                    <thead className="bg-slate-100 text-slate-600"><tr><th className="p-2">区間</th><th>上端 z</th><th>下端 z</th><th>t</th><th>Ap</th><th>rp</th><th>中詰め</th><th>操作</th></tr></thead>
+                    <tbody>{(spec.sectionSegments ?? []).map((segment, index) => (
+                      <tr key={segment.id} className="border-t border-slate-200">
+                        <td className="p-1.5 font-bold">{segment.id}</td>
+                        <td><input type="number" step="0.1" value={segment.depthTop} onChange={(e) => handleSectionUpdate(index, { depthTop: Math.max(0, Number(e.target.value)) })} className="w-20 rounded border border-slate-300 bg-white px-2 py-1 font-mono" /></td>
+                        <td><input type="number" step="0.1" value={segment.depthBottom} onChange={(e) => handleSectionUpdate(index, { depthBottom: Math.min(spec.length, Math.max(0, Number(e.target.value))) })} className="w-20 rounded border border-slate-300 bg-white px-2 py-1 font-mono" /></td>
+                        <td><input type="number" value={segment.wallThickness} onChange={(e) => handleSectionUpdate(index, { wallThickness: Math.max(1, Number(e.target.value)) })} className="w-16 rounded border border-slate-300 bg-white px-2 py-1 font-mono" /></td>
+                        <td><input type="number" step="0.01" value={segment.pcSteelArea ?? spec.pcSteelArea ?? 16.54} onChange={(e) => handleSectionUpdate(index, { pcSteelArea: Math.max(0.01, Number(e.target.value)) })} className="w-20 rounded border border-slate-300 bg-white px-2 py-1 font-mono" /></td>
+                        <td><input type="number" value={segment.pcSteelRadius ?? spec.pcSteelRadius ?? 260} onChange={(e) => handleSectionUpdate(index, { pcSteelRadius: Math.max(1, Number(e.target.value)) })} className="w-20 rounded border border-slate-300 bg-white px-2 py-1 font-mono" /></td>
+                        <td><input type="checkbox" checked={segment.concreteInfilled ?? false} onChange={(e) => handleSectionUpdate(index, { concreteInfilled: e.target.checked })} aria-label={`${segment.id} 中詰めコンクリート`} /></td>
+                        <td><button type="button" onClick={() => handleRemoveSection(index)} className="rounded px-2 py-1 font-bold text-red-600 hover:bg-red-50">削除</button></td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
               </div>
             </div>
           ) : (
