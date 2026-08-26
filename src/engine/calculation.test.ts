@@ -207,6 +207,73 @@ describe('杭基礎計算の安全側ガード', () => {
     expect(check.isPass).toBe(false);
   });
 
+  it('kiso-Kui_1の方法B支圧・押抜き・定着長を再現する', () => {
+    const project = structuredClone(defaultProject);
+    const check = checkPileHeadJoint(
+      project.pileSpecs['spec-rc-1200'],
+      project.footing,
+      project.loadCases[0],
+      'p1',
+      1418.3,
+      295.3,
+      0,
+    );
+
+    expect(check.connectionMethod).toBe('B');
+    expect(check.verticalBearingStress).toBeCloseTo(1.25, 2);
+    expect(check.punchingShearStress).toBeCloseTo(0.111, 3);
+    expect(check.horizontalBearingStress).toBeCloseTo(2.46, 2);
+    expect(check.rebarLayerChecks[0].developmentLength).toBe(792);
+    expect(check.rebarLayerChecks[0].requiredAnchorageLength).toBe(1042);
+  });
+
+  it('方法Aは杭頭モーメントを埋込み部の水平支圧へ加算する', () => {
+    const project = structuredClone(mixedPileRetrofitSampleProject);
+    const spec = project.pileSpecs['spec-existing-steel-600'];
+    const check = checkPileHeadJoint(
+      spec,
+      project.footing,
+      project.loadCases[0],
+      'ex1',
+      1040.9,
+      100.3,
+      90,
+    );
+
+    expect(check.connectionMethod).toBe('A');
+    expect(check.horizontalBearingStress).toBeCloseTo(2.78, 2);
+    expect(check.virtualSectionDiameter).toBeUndefined();
+    expect(check.rebarLayerChecks).toHaveLength(0);
+  });
+
+  it('方法Bの鋼管杭は杭外周溶接鉄筋の必要溶接長を照査する', () => {
+    const project = structuredClone(defaultProject);
+    const spec = project.pileSpecs['spec-rc-1200'];
+    spec.pileHeadJoint = {
+      ...spec.pileHeadJoint!,
+      rebarLayers: [{
+        id: 'W1', type: 'welded', diameter: 29, count: 30, cover: 86,
+        allowableTensileStress: 200, bondStress: 1.4, availableAnchorageLength: 1500,
+        weldLegSize: 6, allowableWeldShearStress: 94.5, providedWeldLength: 170,
+      }],
+    };
+    const check = checkPileHeadJoint(spec, project.footing, project.loadCases[0], 'p1', 0, 0, 0);
+
+    expect(check.rebarLayerChecks[0].requiredWeldLength).toBe(162);
+    expect(check.rebarLayerChecks[0].weldUtilization).toBeLessThan(1);
+  });
+
+  it('補強鉄筋の確保定着長不足をNG判定する', () => {
+    const project = structuredClone(defaultProject);
+    const spec = project.pileSpecs['spec-rc-1200'];
+    spec.pileHeadJoint!.rebarLayers![0].availableAnchorageLength = 800;
+    const check = checkPileHeadJoint(spec, project.footing, project.loadCases[0], 'p1', 0, 0, 0);
+
+    expect(check.anchorageUtilization).toBeGreaterThan(1);
+    expect(check.governingCheck).toBe('鉄筋定着');
+    expect(check.isPass).toBe(false);
+  });
+
   it('RC杭のM-φ骨格はO-C-Y-Uの単調なトリリニアになる', () => {
     const project = structuredClone(defaultProject);
     const envelope = buildMomentCurvatureEnvelope(project.pileSpecs['spec-rc-1200'], 1600);

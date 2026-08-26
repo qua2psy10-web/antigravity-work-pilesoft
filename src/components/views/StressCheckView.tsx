@@ -6,6 +6,7 @@ import { MomentCurvaturePanel } from './MomentCurvaturePanel';
 import { LoadDisplacementPanel } from './LoadDisplacementPanel';
 import { FootingCheckPanel } from './FootingCheckPanel';
 import { IncrementalDepthPanel } from './IncrementalDepthPanel';
+import { PileHeadJointResultPanel } from './PileHeadJointResultPanel';
 
 interface StressCheckViewProps {
   results: CalculationResult[];
@@ -170,52 +171,7 @@ export const StressCheckView: React.FC<StressCheckViewProps> = ({
         </div>
       </div>
 
-      {/* 杭頭結合部 (杭頭処理) 照査テーブル */}
-      <div className="bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-4">
-        <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-blue-600" />
-          杭頭結合部 (押抜きせん断・支圧応力度) 照査
-        </h3>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-slate-50 text-slate-700 border-b border-slate-200 font-bold">
-                <th className="py-2.5 px-3">杭番号</th>
-                <th className="py-2.5 px-3">押抜きせん断 τp (N/mm²)</th>
-                <th className="py-2.5 px-3">許容押抜き τpa (N/mm²)</th>
-                <th className="py-2.5 px-3">コンクリート支圧 σb (N/mm²)</th>
-                <th className="py-2.5 px-3">許容支圧 σba (N/mm²)</th>
-                <th className="py-2.5 px-3">仮想RC応力比</th>
-                <th className="py-2.5 px-3 text-center">判定</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-mono">
-              {currentResult.jointChecks.map((jc, idx) => (
-                <tr key={jc.pileNodeId} className="hover:bg-slate-50">
-                  <td className="py-2.5 px-3 font-bold text-blue-700">P{idx + 1}</td>
-                  <td className="py-2.5 px-3 text-slate-900">{jc.punchingShearStress}</td>
-                  <td className="py-2.5 px-3 text-slate-600">{jc.allowablePunchingShear}</td>
-                  <td className="py-2.5 px-3 text-slate-900">{jc.bearingStress}</td>
-                  <td className="py-2.5 px-3 text-slate-600">{jc.allowableBearingStress}</td>
-                  <td className="py-2.5 px-3 text-emerald-700 font-bold">{jc.virtualRcStressRatio}</td>
-                  <td className="py-2.5 px-3 text-center font-sans">
-                    {jc.isPass ? (
-                      <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        OK
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-red-50 text-red-700 border border-red-200">
-                        NG
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <PileHeadJointResultPanel checks={currentResult.jointChecks} />
     </div>
   );
 };

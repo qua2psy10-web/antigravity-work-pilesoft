@@ -4,6 +4,7 @@ import { GroundCondition } from '../../types/soil';
 import { calculateBearingCapacity } from '../../engine/bearingCapacity';
 import { Layers, Activity, CheckCircle, Info } from 'lucide-react';
 import { resolvePileSectionAtDepth } from '../../engine/pileSection';
+import { PileHeadJointInputPanel } from './PileHeadJointInputPanel';
 
 function calculateCircularSectionProperties(spec: PileSpecification): Pick<PileSpecification, 'crossSectionAreaA' | 'momentOfInertiaI'> {
   const D = spec.diameter;
@@ -503,6 +504,11 @@ export const PileSpecView: React.FC<PileSpecViewProps> = ({
             </div>
           )}
         </div>
+        <PileHeadJointInputPanel
+          spec={spec}
+          footing={footing}
+          onChange={(updatedSpec) => onChangeSpecs({ ...pileSpecs, [activeSpecId]: updatedSpec })}
+        />
       </div>
 
       {/* 右側：支持力・地盤バネ算定結果カード (5 cols) */}
