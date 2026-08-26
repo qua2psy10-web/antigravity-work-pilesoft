@@ -11,6 +11,7 @@ import type {
 import type { LoadCase } from '../types/load';
 import type { FootingDimension, PileNode, PileSpecification } from '../types/pile';
 import type { GroundCondition, SoilLayer } from '../types/soil';
+import type { SeismicReductionLevel } from './bearingCapacity';
 import {
   buildMomentCurvatureEnvelope,
   evaluateMomentCurvatureDemand,
@@ -20,6 +21,7 @@ import {
   getPileSoilInteractionDiameter,
   resolvePileSectionAtDepth,
 } from './pileSection';
+import { calculateLayerwiseSoilSpring } from './nonlinearSoilSpring';
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -137,54 +139,26 @@ function multiply(matrix: number[][], vector: number[]) {
   return matrix.map((row) => row.reduce((sum, value, index) => sum + value * vector[index], 0));
 }
 
-function soilLayerAt(layers: SoilLayer[], depth: number) {
-  return layers.find((layer) => depth >= layer.depthTop && depth <= layer.depthBottom) ??
-    layers[layers.length - 1];
-}
-
-function effectiveVerticalStress(layers: SoilLayer[], waterLevel: number, depth: number) {
-  let stress = 0;
-  for (const layer of layers) {
-    const top = Math.max(0, layer.depthTop);
-    const bottom = Math.min(depth, layer.depthBottom);
-    if (bottom <= top) continue;
-    const dryBottom = Math.min(bottom, waterLevel);
-    if (dryBottom > top) stress += (dryBottom - top) * layer.unitWeight;
-    const wetTop = Math.max(top, waterLevel);
-    if (bottom > wetTop) stress += (bottom - wetTop) * Math.max(1, layer.unitWeightSat - 9.8);
-  }
-  return stress;
-}
-
 function soilProperties(
   ground: GroundCondition,
   layers: SoilLayer[],
   depth: number,
   diameter: number,
-  referenceKh: number,
+  referenceBeta: number,
+  reductionLevel: SeismicReductionLevel,
+  transversePileSpacing: number | undefined,
+  isLeadingRow: boolean,
 ) {
-  const layer = soilLayerAt(layers, depth);
-  const nFactor = clamp(Math.sqrt(Math.max(1, layer?.nValue ?? 10) / 10), 0.5, 2);
-  const linearKh = referenceKh * nFactor;
-  const effectiveStress = effectiveVerticalStress(layers, ground.groundWaterLevel, depth);
-  let ultimatePerLength: number;
-
-  if (layer?.soilType === 'clay') {
-    const cohesion = Math.max(5, layer.cohesion ?? 6 * Math.max(1, layer.nValue));
-    const bearingFactor = clamp(3 + effectiveStress / cohesion, 3, 9);
-    ultimatePerLength = bearingFactor * cohesion * diameter;
-  } else if (layer?.soilType === 'rock') {
-    ultimatePerLength = Math.max(1000 * diameter, 10 * effectiveStress * diameter);
-  } else {
-    const frictionAngle = layer?.internalFrictionAngle ?? 30;
-    const passiveFactor = clamp(2.5 + 0.05 * frictionAngle, 3, 5);
-    ultimatePerLength = Math.max(20 * diameter, passiveFactor * effectiveStress * diameter);
-  }
-
-  return {
-    linearPerLength: linearKh * diameter,
-    ultimatePerLength: Math.max(1, ultimatePerLength),
-  };
+  return calculateLayerwiseSoilSpring({
+    layers,
+    waterLevel: ground.groundWaterLevel,
+    depth,
+    diameter,
+    referenceBeta,
+    reductionLevel,
+    transversePileSpacing,
+    isLeadingRow,
+  });
 }
 
 function assembleBeamMatrix(
@@ -236,7 +210,10 @@ function analyzePileBeam(
   axialForce: number,
   headDisplacement: number,
   headRotation: number,
-  referenceKh: number,
+  referenceBeta: number,
+  reductionLevel: SeismicReductionLevel,
+  transversePileSpacing: number | undefined,
+  isLeadingRow: boolean,
   elementCount = 20,
 ) : PileBeamResponse {
   const elementLength = spec.length / elementCount;
@@ -260,7 +237,16 @@ function analyzePileBeam(
   let soilStiffnesses = Array.from({ length: nodeCount }, (_, node) => {
     const tributaryLength = node === 0 || node === nodeCount - 1 ? elementLength / 2 : elementLength;
     const depth = footing.depthGL + node * elementLength;
-    return soilProperties(ground, layers, depth, soilDiameter, referenceKh).linearPerLength * tributaryLength;
+    return soilProperties(
+      ground,
+      layers,
+      depth,
+      soilDiameter,
+      referenceBeta,
+      reductionLevel,
+      transversePileSpacing,
+      isLeadingRow,
+    ).linearPerLength * tributaryLength;
   });
   let displacements = Array(nodeCount * 2).fill(0);
   let converged = false;
@@ -286,12 +272,21 @@ function analyzePileBeam(
     const targetSoil = soilStiffnesses.map((_, node) => {
       const tributaryLength = node === 0 || node === nodeCount - 1 ? elementLength / 2 : elementLength;
       const depth = footing.depthGL + node * elementLength;
-      const properties = soilProperties(ground, layers, depth, soilDiameter, referenceKh);
+      const properties = soilProperties(
+        ground,
+        layers,
+        depth,
+        soilDiameter,
+        referenceBeta,
+        reductionLevel,
+        transversePileSpacing,
+        isLeadingRow,
+      );
       const displacement = Math.abs(displacements[2 * node]);
       const secantPerLength = displacement > 1e-9
         ? Math.min(properties.linearPerLength, properties.ultimatePerLength / displacement)
         : properties.linearPerLength;
-      return Math.max(properties.linearPerLength * 0.01, secantPerLength) * tributaryLength;
+      return Math.max(0, secantPerLength) * tributaryLength;
     });
 
     const displacementChange = Math.max(...displacements.map((value, index) =>
@@ -300,10 +295,13 @@ function analyzePileBeam(
     const stiffnessChange = Math.max(...targetEis.map((value, index) =>
       Math.abs(value - elementEis[index]) / initialEis[index],
     ));
+    const soilStiffnessChange = Math.max(...targetSoil.map((value, index) =>
+      Math.abs(value - soilStiffnesses[index]) / Math.max(1, Math.abs(soilStiffnesses[index])),
+    ));
     elementEis = elementEis.map((value, index) => 0.45 * value + 0.55 * targetEis[index]);
     soilStiffnesses = soilStiffnesses.map((value, index) => 0.45 * value + 0.55 * targetSoil[index]);
 
-    if (displacementChange < 0.001 && stiffnessChange < 0.001) {
+    if (displacementChange < 0.001 && stiffnessChange < 0.001 && soilStiffnessChange < 0.001) {
       converged = true;
       break;
     }
@@ -369,7 +367,16 @@ function analyzePileBeam(
     const depthZ = node * elementLength;
     const groundDepth = footing.depthGL + depthZ;
     const tributaryLength = node === 0 || node === nodeCount - 1 ? elementLength / 2 : elementLength;
-    const properties = soilProperties(ground, layers, groundDepth, soilDiameter, referenceKh);
+    const properties = soilProperties(
+      ground,
+      layers,
+      groundDepth,
+      soilDiameter,
+      referenceBeta,
+      reductionLevel,
+      transversePileSpacing,
+      isLeadingRow,
+    );
     const displacement = displacements[2 * node];
     const soilReaction = -soilStiffnesses[node] * displacement / tributaryLength;
     const moment = moments[node] / Math.max(1, momentCounts[node]);
@@ -377,7 +384,9 @@ function analyzePileBeam(
     const resolvedSection = resolvePileSectionAtDepth(spec, depthZ);
     const sectionEnvelope = envelopeAtDepth(depthZ);
     const section = evaluateMomentCurvatureDemand(sectionEnvelope, Math.abs(moment));
-    const soilYieldRatio = Math.abs(soilReaction) / properties.ultimatePerLength;
+    const soilYieldRatio = properties.ultimatePerLength > 1e-9
+      ? Math.abs(soilReaction) / properties.ultimatePerLength
+      : 0;
     if (Math.abs(moment) > Math.abs(maxMoment)) {
       maxMoment = moment;
       maxMomentDepth = depthZ;
@@ -400,6 +409,12 @@ function analyzePileBeam(
       effectiveStiffnessRatio: section.effectiveStiffnessRatio,
       soilReactionLimit: round(properties.ultimatePerLength, 1),
       soilYieldRatio: round(soilYieldRatio, 3),
+      soilLayerId: properties.layer.id,
+      soilLayerName: properties.layer.name,
+      soilReactionCoefficient: round(properties.linearKh, 1),
+      passiveEarthPressure: round(properties.passiveEarthPressure, 2),
+      soilReactionLimitStress: round(properties.ultimateStress, 2),
+      soilReductionFactor: round(properties.reductionFactor, 3),
     };
   });
 
@@ -461,13 +476,29 @@ export function runPileGroupIncrementalAnalysis(
 ): IncrementalPileGroupResult {
   const activePiles = pileNodes.filter((pile) => !pile.isOmitted);
   if (!canRunPileGroupIncrementalAnalysis(activePiles, pileSpecs)) {
-    throw new Error('増分Winkler解析は鉛直の場所打ちRC杭・鋼管杭・鋼管ソイルセメント杭に対応しています');
+    throw new Error('増分Winkler解析は対応杭種の鉛直杭に限ります');
   }
 
   const footingWeight = loadCase.includeFootingWeight === false
     ? 0
     : footing.lengthX * footing.lengthY * footing.thickness * footing.unitWeightConcrete;
   const verticalLoad = loadCase.verticalForceV + footingWeight;
+  const soilGround = loadCase.waterLevelGL === undefined
+    ? ground
+    : { ...ground, groundWaterLevel: loadCase.waterLevelGL };
+  const reductionLevel: SeismicReductionLevel = loadCase.type === 'seismic_l2_t1' || loadCase.type === 'seismic_l2_t2'
+    ? 'l2'
+    : loadCase.type === 'seismic_l1'
+      ? 'l1'
+      : 'none';
+  const transverseCoordinates = [...new Set(activePiles.map((pile) => pile.y))].sort((a, b) => a - b);
+  const transversePileSpacing = transverseCoordinates.length > 1
+    ? Math.min(...transverseCoordinates.slice(1).map((value, index) => value - transverseCoordinates[index]))
+    : undefined;
+  const loadingSign = Math.sign(loadCase.horizontalForceH || loadCase.momentM || 1);
+  const leadingCoordinate = loadingSign >= 0
+    ? Math.max(...activePiles.map((pile) => pile.x))
+    : Math.min(...activePiles.map((pile) => pile.x));
   const sumKv = activePiles.reduce((sum, pile) => sum + springsMap[pile.pileSpecId].kv, 0);
   const sumKvX = activePiles.reduce((sum, pile) => sum + springsMap[pile.pileSpecId].kv * pile.x, 0);
   let deltaX = 0;
@@ -487,18 +518,22 @@ export function runPileGroupIncrementalAnalysis(
       const spec = pileSpecs[pile.pileSpecId];
       const spring = springsMap[pile.pileSpecId];
       const axialForce = spring.kv * (deltaY + pile.x * trialAlpha);
-      const cacheKey = `${spec.id}:${axialForce.toFixed(3)}`;
+      const isLeadingRow = Math.abs(pile.x - leadingCoordinate) < 1e-6;
+      const cacheKey = `${spec.id}:${axialForce.toFixed(3)}:${isLeadingRow ? 'front' : 'rear'}`;
       let response = cache.get(cacheKey);
       if (!response) {
         response = analyzePileBeam(
           spec,
-          ground,
+          soilGround,
           effectiveLayers,
           footing,
           axialForce,
           trialDeltaX,
           trialAlpha,
-          spring.kh,
+          spring.beta,
+          reductionLevel,
+          transversePileSpacing,
+          isLeadingRow,
         );
         cache.set(cacheKey, response);
       }
@@ -651,7 +686,7 @@ export function runPileGroupIncrementalAnalysis(
       state: demand.state,
       iterations: response.iterations,
       converged: response.converged && designState.converged,
-      isWithinUltimate: demand.isWithinUltimate,
+      isWithinUltimate: demand.isWithinUltimate && designState.converged,
       governingDepth: round(response.governingDepth, 2),
       governingSectionId: response.envelope.sectionSegmentId,
       notes: [
@@ -676,14 +711,15 @@ export function runPileGroupIncrementalAnalysis(
         yieldDisplacement: round(displacementAtFactor(states, yieldFactor), 3),
         ultimateLoadFactor: round(ultimateFactor, 3),
         limitState: designLimitGoverning[1].envelope.modelType === 'bilinear' ? 'fully_plastic' : 'ultimate',
-        hasYieldedAtDesignLoad: designState.yieldRatio >= 1,
-        isWithinUltimateAtDesignLoad: designState.ultimateRatio <= 1,
-        state: designState.point.state,
+        hasYieldedAtDesignLoad: designState.yieldRatio >= 1 || !designState.converged,
+        isWithinUltimateAtDesignLoad: designState.ultimateRatio <= 1 && designState.converged,
+        state: designState.converged ? designState.point.state : 'ultimate_exceeded',
       },
       notes: [
         '鉛直の場所打ちRC杭・鋼管系杭を20要素に分割した荷重増分型の非線形Winkler解析',
-        '各増分で断面区分別M-φ割線EI、地層別kH、地盤反力上限pHU、杭軸力を更新',
-        '地盤反力上限は土質強度から求める簡易p-y上限であり、適用基準の正式式との照合が必要',
+        '各増分で断面区分別M-φ割線EI、地層別kHE、受働土圧pEp、地盤反力上限pHU、杭軸力を更新',
+        'pHU=ηp・αp・DE・pEp、kHE=ηk・αk・DE・kHの弾性完全塑性p-y骨格を使用',
+        '砂質地盤の後列杭は既定でpHUを最前列の1/2とし、載荷直角方向の杭間隔からηpを自動算定',
       ],
     },
     designDisplacement: designState.displacement,

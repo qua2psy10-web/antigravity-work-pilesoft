@@ -18,6 +18,12 @@ export interface SoilLayer {
   unitWeightSat: number; // 飽和単位体積重量 γsat (kN/m³)
   cohesion?: number;      // 粘着力 c (kN/m²) - 主に粘性土用 (c = 6N ~ 10N等)
   internalFrictionAngle?: number; // 内部摩擦角 φ (deg) - 主に砂質土用 (φ = 15 + √(15N)等)
+  deformationModulusE0?: number; // 常時の地盤変形係数 αE0 (kN/m²)。未指定時は 2800N
+  pyAlphaK?: number;    // 単杭の水平地盤反力係数補正 αk。未指定時は 1.5
+  pyEtaK?: number;      // 群杭の水平地盤反力係数補正 ηk。未指定時は 2/3
+  pyAlphaP?: number;    // 単杭の水平地盤反力度上限補正 αp。未指定時は土質・N値から自動
+  pyEtaP?: number;      // 群杭の水平地盤反力度上限補正 ηp。未指定時は杭間隔から自動
+  pyRearRowFactor?: number; // 砂質地盤の後列杭上限低減。未指定時は 0.5
   fc?: number;           // 細粒分含有率 Fc (%) - 液状化判定用
   d50?: number;          // 平均粒径 D50 (mm) - 液状化判定用
   plasticityIndex?: number; // 塑性指数 Ip - 細粒分を含む土の液状化判定用
