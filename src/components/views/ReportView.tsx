@@ -101,6 +101,53 @@ const stressPair = (check: SectionStressCheckResult) =>
     ? [check.steelStressSigma, check.allowableSteelStressSigma]
     : [check.compressiveStressC, check.allowableCompressiveStressC];
 
+const summarizeLayerwiseSoil = (result: CalculationResult) => {
+  const governingPileId = result.loadDisplacementCurve?.yieldCheck.governingPileNodeId ??
+    Object.keys(result.pileDepthProfiles)[0];
+  const profile = result.pileDepthProfiles[governingPileId] ?? [];
+  const summaries = new Map<string, {
+    id: string;
+    name: string;
+    minDepth: number;
+    maxDepth: number;
+    minKh: number;
+    maxKh: number;
+    minPHu: number;
+    maxPHu: number;
+    de: number;
+    maxRatio: number;
+  }>();
+  profile.forEach((point) => {
+    if (!point.soilLayerId) return;
+    const current = summaries.get(point.soilLayerId);
+    const kh = point.soilReactionCoefficient ?? 0;
+    const pHu = point.soilReactionLimitStress ?? 0;
+    if (!current) {
+      summaries.set(point.soilLayerId, {
+        id: point.soilLayerId,
+        name: point.soilLayerName ?? point.soilLayerId,
+        minDepth: point.groundDepthGL,
+        maxDepth: point.groundDepthGL,
+        minKh: kh,
+        maxKh: kh,
+        minPHu: pHu,
+        maxPHu: pHu,
+        de: point.soilReductionFactor ?? 1,
+        maxRatio: point.soilYieldRatio ?? 0,
+      });
+      return;
+    }
+    current.minDepth = Math.min(current.minDepth, point.groundDepthGL);
+    current.maxDepth = Math.max(current.maxDepth, point.groundDepthGL);
+    current.minKh = Math.min(current.minKh, kh);
+    current.maxKh = Math.max(current.maxKh, kh);
+    current.minPHu = Math.min(current.minPHu, pHu);
+    current.maxPHu = Math.max(current.maxPHu, pHu);
+    current.maxRatio = Math.max(current.maxRatio, point.soilYieldRatio ?? 0);
+  });
+  return { governingPileId, rows: [...summaries.values()] };
+};
+
 const TableWrap: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="max-w-full overflow-x-auto border border-slate-300">{children}</div>
 );
@@ -317,7 +364,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ projectData, results }) 
             </ReportSection>
 
             <ReportSection id="report-l2" number={7} title="レベル2地震時の照査" subtitle="M-φ骨格・初降伏判定・荷重増分解析">
-              <div className="border-l-4 border-amber-500 bg-amber-50 p-3 text-amber-950"><div className="font-black">適用範囲</div><p className="mt-1">{hasIncrementalAnalysis ? '対応する鉛直杭は20梁要素に分割し、荷重増分ごとに断面区分別M-φ割線EI、杭軸力および地盤反力上限を更新する。SC＋PHC複合杭は深度ごとに換算合成断面とPHC断面を切り替える。剛体底版の水平変位と回転は各増分で釣合い計算する。pHUは土質強度による簡易p-y上限のため、正式設計では適用基準の式と照合する。' : '対応外の杭種・斜杭は、杭ごとの死荷重時軸力と応答点割線EIを用いた杭単体Chang解へフォールバックする。地盤ばね塑性化と各増分での軸力再配分を含む厳密な全体系増分解析ではない。'}</p></div>
+              <div className="border-l-4 border-amber-500 bg-amber-50 p-3 text-amber-950"><div className="font-black">適用範囲</div><p className="mt-1">{hasIncrementalAnalysis ? '対応する鉛直杭は20梁要素に分割し、荷重増分ごとに断面区分別M-φ割線EI、杭軸力および層別p-yばねを更新する。地盤反力はp=min(kHE・y, pHU)の弾性完全塑性骨格とし、kHE=ηk・αk・DE・kH、pHU=ηp・αp・DE・pEpを用いる。砂質地盤の後列杭は既定で最前列pHUの1/2とする。SC＋PHC複合杭は深度ごとに断面を切り替える。' : '対応外の杭種・斜杭は、杭ごとの死荷重時軸力と応答点割線EIを用いた杭単体Chang解へフォールバックする。地盤ばね塑性化と各増分での軸力再配分を含む厳密な全体系増分解析ではない。'}</p></div>
+              {hasIncrementalAnalysis ? <div className="grid gap-3 sm:grid-cols-2"><div className="border border-slate-300 p-3"><h3 className="font-black">層別p-y骨格</h3><div className="mt-2 space-y-1 font-serif text-[10px]"><p>p = min(kHE・y, pHU)</p><p>kHE = ηk・αk・DE・kH</p><p>pHU = ηp・αp・DE・pEp</p></div></div><div className="border border-slate-300 p-3"><h3 className="font-black">受働土圧</h3><div className="mt-2 space-y-1 font-serif text-[10px]"><p>pEp = KEp・σ&apos;v + 2c√KEp</p><p>δE = -φ/6、平坦地盤、q = 0</p><p>砂質：αp=3.0、粘性：αp=1.5（N≤2は1.0）</p></div></div></div> : null}
               {l2Results.map((result) => (
                 <div key={result.loadCaseId} className="space-y-2">
                   <h3 className="font-black">7.{l2Results.indexOf(result) + 1}.1 {result.loadCaseName} M-φ照査</h3>
@@ -326,6 +374,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ projectData, results }) 
                     <h3 className="pt-2 font-black">7.{l2Results.indexOf(result) + 1}.2 荷重変位・初降伏判定</h3>
                     <TableWrap><table className="w-full min-w-[720px] border-collapse text-center"><tbody><tr className="border-b border-slate-200"><th className="bg-slate-100 p-1.5 text-left">支配杭</th><td>{result.loadDisplacementCurve.yieldCheck.governingPileNodeId}</td><th className="bg-slate-100 p-1.5 text-left">設計M / My</th><td>{fmt(result.loadDisplacementCurve.yieldCheck.designMoment)} / {fmt(result.loadDisplacementCurve.yieldCheck.yieldMoment)}</td></tr><tr className="border-b border-slate-200"><th className="bg-slate-100 p-1.5 text-left">初降伏荷重倍率 λy</th><td>{fmt(result.loadDisplacementCurve.yieldCheck.yieldLoadFactor, 3)}</td><th className="bg-slate-100 p-1.5 text-left">初降伏 H / δ</th><td>{fmt(result.loadDisplacementCurve.yieldCheck.yieldHorizontalLoad)} kN / {fmt(result.loadDisplacementCurve.yieldCheck.yieldDisplacement, 2)} mm</td></tr><tr><th className="bg-slate-100 p-1.5 text-left">{result.loadDisplacementCurve.yieldCheck.limitState === 'fully_plastic' ? '全塑性荷重倍率 λp' : '終局荷重倍率 λu'}</th><td>{fmt(result.loadDisplacementCurve.yieldCheck.ultimateLoadFactor, 3)}</td><th className="bg-slate-100 p-1.5 text-left">設計荷重時判定</th><td className={`font-black ${result.loadDisplacementCurve.yieldCheck.isWithinUltimateAtDesignLoad ? 'text-emerald-700' : 'text-red-700'}`}>{result.loadDisplacementCurve.yieldCheck.hasYieldedAtDesignLoad ? '降伏到達' : '初降伏前'} / {result.loadDisplacementCurve.yieldCheck.isWithinUltimateAtDesignLoad ? `${result.loadDisplacementCurve.yieldCheck.limitState === 'fully_plastic' ? '全塑性' : '終局'}未到達` : `${result.loadDisplacementCurve.yieldCheck.limitState === 'fully_plastic' ? '全塑性' : '終局'}到達・超過`}</td></tr></tbody></table></TableWrap>
                     <TableWrap><table className="w-full min-w-[820px] border-collapse text-center"><thead className="bg-slate-100"><tr><th className="p-1.5">荷重倍率</th><th>H (kN)</th><th>M (kN·m)</th><th>δ (mm)</th><th>最大杭体M</th><th>深度</th><th>最大p/pHU</th><th>反復</th><th>状態</th></tr></thead><tbody>{result.loadDisplacementCurve.points.map((point) => <tr key={point.loadFactor} className="border-t border-slate-200"><td>{fmt(point.loadFactor, 2)}</td><td>{fmt(point.horizontalLoad)}</td><td>{fmt(point.overturningMoment)}</td><td>{fmt(point.displacement, 3)}</td><td>{fmt(point.maxMoment)}</td><td>{fmt(point.maxMomentDepth, 2)}</td><td>{fmt(point.soilYieldRatio, 3)}</td><td>{point.iterations ?? '-'}</td><td>{momentStateLabel[point.state]}</td></tr>)}</tbody></table></TableWrap>
+                    {(() => { const summary = summarizeLayerwiseSoil(result); return <><h3 className="pt-2 font-black">7.{l2Results.indexOf(result) + 1}.3 層別p-y・pHU（支配杭 {summary.governingPileId}）</h3><TableWrap><table className="w-full min-w-[760px] border-collapse text-center"><thead className="bg-slate-100"><tr><th className="p-1.5 text-left">土層</th><th>GL深度</th><th>DE</th><th>kHE 範囲 (kN/m³)</th><th>pHU 範囲 (kN/m²)</th><th>最大p/pHU</th></tr></thead><tbody>{summary.rows.map((row) => <tr key={row.id} className="border-t border-slate-200"><td className="p-1.5 text-left font-bold">{row.name}</td><td>{fmt(row.minDepth, 2)}～{fmt(row.maxDepth, 2)}</td><td>{fmt(row.de, 3)}</td><td>{fmt(row.minKh, 0)}～{fmt(row.maxKh, 0)}</td><td>{fmt(row.minPHu, 2)}～{fmt(row.maxPHu, 2)}</td><td>{fmt(row.maxRatio, 3)}</td></tr>)}</tbody></table></TableWrap></>; })()}
                   </> : null}
                 </div>
               ))}
@@ -352,7 +401,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ projectData, results }) 
           <section className="border border-slate-300 bg-white p-3 shadow-sm"><h2 className="text-xs font-black">荷重ケース別判定</h2><div className="mt-2 divide-y divide-slate-200 border border-slate-200">{results.map((result) => <div key={result.loadCaseId} className="flex items-center gap-2 px-2 py-2 text-[10px]">{result.isStable ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <AlertTriangle className="h-3.5 w-3.5 text-red-600" />}<span className="min-w-0 flex-1 truncate" title={result.loadCaseName}>{result.loadCaseName}</span><span className={`font-black ${result.isStable ? 'text-emerald-700' : 'text-red-700'}`}>{result.isStable ? 'OK' : 'NG'}</span></div>)}</div></section>
           <section className="border border-slate-300 bg-white p-3 shadow-sm"><div className="flex items-center justify-between"><h2 className="text-xs font-black">章構成カバー</h2><span className="text-lg font-black text-blue-700">{coverage}%</span></div><div className="mt-2 h-2 bg-slate-200"><div className="h-full bg-blue-700" style={{ width: `${coverage}%` }} /></div><p className="mt-2 text-[9px] leading-4 text-slate-500">7章は各対応杭種の深度方向増分解析、8章は矩形等厚・テーパー底版の張出部、柱間断面、柱別押抜き照査まで実装しています。</p></section>
           <section className="border border-slate-300 bg-white p-3 shadow-sm"><h2 className="text-xs font-black">出力・エクスポート</h2><div className="mt-3 grid gap-2"><button onClick={handlePrint} className="flex items-center justify-between border border-slate-300 px-3 py-2 text-xs font-bold hover:bg-slate-50"><span className="inline-flex items-center gap-2"><Printer className="h-4 w-4" /> 印刷プレビュー</span><ChevronRight className="h-4 w-4" /></button><button onClick={handlePrint} className="flex items-center justify-between bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-600"><span className="inline-flex items-center gap-2"><Download className="h-4 w-4" /> PDF出力</span><ChevronRight className="h-4 w-4" /></button><button onClick={handleExportJSON} className="flex items-center justify-between border border-slate-300 px-3 py-2 text-xs font-bold hover:bg-slate-50"><span className="inline-flex items-center gap-2"><FileJson className="h-4 w-4" /> JSON出力</span><ChevronRight className="h-4 w-4" /></button></div></section>
-          <section className="border border-red-200 bg-red-50 p-3 text-red-900 shadow-sm"><div className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" /><div><h2 className="text-xs font-black">注意事項</h2><p className="mt-1 text-[10px] leading-4">対応する鉛直杭は簡易p-y上限を用いた荷重増分解析、その他の杭種・斜杭は等価割線推定です。浮力は底版・脚柱の静水圧排水体積を基礎全体の鉛直作用へ反映しますが、上載土の有効重量、排水条件および底版断面への直接荷重分解は含みません。施工段階解析は線形重ね合わせで、既設部材の損傷、接合部すべり、施工中の底版剛性変化を含みません。正式設計では基準版、材料構成則、地盤反力上限、有効幅および局部荷重分散を別途確認してください。</p></div></div></section>
+          <section className="border border-red-200 bg-red-50 p-3 text-red-900 shadow-sm"><div className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" /><div><h2 className="text-xs font-black">注意事項</h2><p className="mt-1 text-[10px] leading-4">対応する鉛直杭は層別弾性完全塑性p-yばねを用いた荷重増分解析、その他の杭種・斜杭は等価割線推定です。pEpは平坦地盤・上載荷重q=0として算定するため、斜面、前面掘削、地表載荷、地盤面の変更は別途反映してください。岩盤は自動係数の適用外であり、αpなどを手入力して照合してください。浮力は底版・脚柱の静水圧排水体積を基礎全体の鉛直作用へ反映しますが、上載土の有効重量、排水条件および底版断面への直接荷重分解は含みません。正式設計では基準版、材料構成則、有効幅および局部荷重分散を確認してください。</p></div></div></section>
         </aside>
       </div>
     </div>

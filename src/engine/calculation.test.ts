@@ -8,6 +8,7 @@ import { calculatePileMaterialVolume, calculateScPileWeight } from './pileSectio
 import { footingThicknessAt } from './footingCheck';
 import { calculateLiquefaction, liquefactionReductionFactor } from './liquefaction';
 import { calculateBuoyancy } from './buoyancy';
+import { calculateLayerwiseSoilSpring, calculatePassivePressureCoefficient } from './nonlinearSoilSpring';
 import { defaultProject, mixedPileRetrofitSampleProject, phcPileSampleProject, scPhcSampleProject, scPileSampleProject, steelPileSampleProject, twoColumnFootingSampleProject } from '../samples/defaultProjects';
 
 describe('杭基礎計算の安全側ガード', () => {
@@ -734,5 +735,44 @@ describe('杭基礎計算の安全側ガード', () => {
     );
 
     expect(results.some((result) => !result.footingCheck.isPass)).toBe(true);
+  });
+
+  it('参照計算例と同じ壁面摩擦角から受働土圧係数を算定する', () => {
+    expect(calculatePassivePressureCoefficient(0)).toBeCloseTo(1, 6);
+    expect(calculatePassivePressureCoefficient(30)).toBeCloseTo(3.505, 3);
+  });
+
+  it('層別pHUをpEpと単杭・群杭係数から算定する', () => {
+    const layers = [
+      { id: 'c1', name: '粘性土1', depthTop: 0, depthBottom: 5, thickness: 5, soilType: 'clay' as const, nValue: 2, unitWeight: 16.79, unitWeightSat: 16.79, cohesion: 30, internalFrictionAngle: 0, deLevel2: 1 },
+      { id: 'c2', name: '粘性土2', depthTop: 5, depthBottom: 17, thickness: 12, soilType: 'clay' as const, nValue: 3.8, unitWeight: 16.79, unitWeightSat: 16.79, cohesion: 30, internalFrictionAngle: 0, deLevel2: 1 },
+      { id: 's1', name: '砂質土', depthTop: 17, depthBottom: 23, thickness: 6, soilType: 'sand' as const, nValue: 20, unitWeight: 18.79, unitWeightSat: 18.79, cohesion: 0, internalFrictionAngle: 30, deLevel2: 1 },
+    ];
+    const properties = calculateLayerwiseSoilSpring({
+      layers,
+      waterLevel: 0,
+      depth: 17,
+      diameter: 1.2,
+      referenceBeta: 0.149629,
+      reductionLevel: 'l2',
+      transversePileSpacing: 3,
+      isLeadingRow: true,
+    });
+
+    expect(properties.passiveEarthPressure).toBeCloseTo(416.52, 0);
+    expect(properties.alphaP * properties.etaP).toBeCloseTo(2.5, 6);
+    expect(properties.ultimateStress).toBeCloseTo(1041.3, 0);
+    expect(properties.linearKh).toBeCloseTo(69323, -1);
+  });
+
+  it('液状化DEと砂質地盤の後列係数をp-y剛性・pHUへ連動する', () => {
+    const layer = { id: 's', name: '液状化砂層', depthTop: 0, depthBottom: 20, thickness: 20, soilType: 'sand' as const, nValue: 10, unitWeight: 18, unitWeightSat: 19, internalFrictionAngle: 30, deLevel2: 1 / 3 };
+    const leading = calculateLayerwiseSoilSpring({ layers: [layer], waterLevel: 0, depth: 10, diameter: 1, referenceBeta: 0.2, reductionLevel: 'l2', transversePileSpacing: 2.5, isLeadingRow: true });
+    const rear = calculateLayerwiseSoilSpring({ layers: [layer], waterLevel: 0, depth: 10, diameter: 1, referenceBeta: 0.2, reductionLevel: 'l2', transversePileSpacing: 2.5, isLeadingRow: false });
+
+    expect(leading.reductionFactor).toBeCloseTo(1 / 3, 6);
+    expect(leading.alphaP * leading.etaP).toBeCloseTo(2.5, 6);
+    expect(rear.linearKh).toBeCloseTo(leading.linearKh, 6);
+    expect(rear.ultimateStress).toBeCloseTo(leading.ultimateStress * 0.5, 6);
   });
 });

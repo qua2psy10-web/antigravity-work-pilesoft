@@ -38,7 +38,7 @@ export function IncrementalDepthPanel({ profiles }: { profiles: Record<string, P
           <h3 className="flex items-center gap-2 text-base font-black text-slate-800">
             <Layers3 className="h-4 w-4 text-indigo-600" /> 深度別非線形状態
           </h3>
-          <p className="mt-1 text-xs text-slate-500">各梁要素のM–φ割線剛性と地盤反力上限への到達状況</p>
+          <p className="mt-1 text-xs text-slate-500">各梁要素のM–φ割線剛性と層別kHE・pHUへの到達状況</p>
         </div>
         <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
           表示杭
@@ -68,9 +68,9 @@ export function IncrementalDepthPanel({ profiles }: { profiles: Record<string, P
       </div>
 
       <div className="max-h-[460px] overflow-auto rounded border border-slate-200">
-        <table className="w-full min-w-[860px] border-collapse text-center text-xs">
+        <table className="w-full min-w-[1120px] border-collapse text-center text-xs">
           <thead className="sticky top-0 bg-slate-100 text-slate-700">
-            <tr><th className="p-2">z (m)</th>{hasSectionSegments ? <><th>断面区間</th><th>t (mm)</th></> : null}<th>M (kN·m)</th><th>φ (1/m)</th><th>EIeff/EI0</th><th>p / pHU</th><th>y (mm)</th><th>杭体状態</th></tr>
+            <tr><th className="p-2">z (m)</th><th>土層</th>{hasSectionSegments ? <><th>断面区間</th><th>t (mm)</th></> : null}<th>M (kN·m)</th><th>φ (1/m)</th><th>EIeff/EI0</th><th>kHE<br />(kN/m³)</th><th>pEp<br />(kN/m²)</th><th>pHU<br />(kN/m²)</th><th>DE</th><th>p / pHU</th><th>y (mm)</th><th>杭体状態</th></tr>
           </thead>
           <tbody>
             {profile.map((point) => {
@@ -78,10 +78,15 @@ export function IncrementalDepthPanel({ profiles }: { profiles: Record<string, P
               return (
                 <tr key={point.depthZ} className="border-t border-slate-200 font-mono">
                   <td className="p-2">{point.depthZ.toFixed(2)}</td>
+                  <td className="max-w-36 truncate font-sans" title={point.soilLayerName}>{point.soilLayerName ?? '-'}</td>
                   {hasSectionSegments ? <><td className="font-sans font-bold">{point.sectionSegmentId ?? '-'}</td><td>{point.sectionWallThickness?.toFixed(1) ?? '-'}</td></> : null}
                   <td>{point.momentM.toFixed(1)}</td>
                   <td>{point.curvaturePhi?.toExponential(3)}</td>
                   <td>{point.effectiveStiffnessRatio?.toFixed(3)}</td>
+                  <td>{point.soilReactionCoefficient?.toFixed(1) ?? '-'}</td>
+                  <td>{point.passiveEarthPressure?.toFixed(2) ?? '-'}</td>
+                  <td>{point.soilReactionLimitStress?.toFixed(2) ?? '-'}</td>
+                  <td>{point.soilReductionFactor?.toFixed(3) ?? '-'}</td>
                   <td>{point.soilYieldRatio?.toFixed(3)}</td>
                   <td>{point.deflectionY.toFixed(3)}</td>
                   <td><span className={`rounded px-2 py-1 font-sans font-black ${stateClass[state]}`}>{stateLabel[state]}</span></td>

@@ -44,6 +44,12 @@ export interface PileDepthStressPoint {
   effectiveStiffnessRatio?: number; // 区間割線EI / 初期EI
   soilReactionLimit?: number; // 地盤反力上限 pHU (kN/m)
   soilYieldRatio?: number; // |p| / pHU
+  soilLayerId?: string;
+  soilLayerName?: string;
+  soilReactionCoefficient?: number; // kHE (kN/m³)
+  passiveEarthPressure?: number; // pEp (kN/m²)
+  soilReactionLimitStress?: number; // pHU (kN/m²)
+  soilReductionFactor?: number; // DE
 }
 
 export interface BearingCapacityResult {
